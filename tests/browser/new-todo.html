@@ -97,7 +97,7 @@ async function run() {
   $('sheetDone').click();
   await until(() => !sheet.open, 'the edit sheet to close');
 
-  // 5. A list taller than the screen keeps the 16px gap above the ruled line before Upcoming.
+  // 5. A list taller than the screen keeps the 16px gap above Upcoming.
   frame.style.height = '200px';
   await wait(100);
   const today = box(doc.querySelector('#list .today'));
