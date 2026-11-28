@@ -24,6 +24,8 @@ const check = (ok, what) => { if (!ok) failures.push(what); };
 async function run() {
   await new Promise((res) => { const r = indexedDB.deleteDatabase('planner'); r.onsuccess = r.onerror = r.onblocked = res; });
   localStorage.removeItem('planner:finished');
+  localStorage.removeItem('planner:upcomingOpen');
+  localStorage.removeItem('planner:showUpcoming');
   const adapter = createIdbAdapter();
   const todos = async () => (await adapter.load()).todos;
 

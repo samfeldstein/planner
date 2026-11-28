@@ -3,7 +3,8 @@
 // them) to show Tomorrow, Skip (recurring only), and Edit in the row; the swipe lives in ui/row-swipe.js.
 // Leaving the app (hidden or pagehide), or launching it, puts the todos checked off so far away: they leave the
 // list for good, though the header still counts them as done today.
-// Below the list, a collapsed Upcoming list shows later todos by day; tapping one opens the edit sheet.
+// Below the list, a collapsed Upcoming list shows later todos by day; tapping one opens the edit sheet. Options,
+// List, Show Upcoming (on unless turned off, per device) leaves it out.
 
 import { effectiveDue, isOverdue } from '../core/recur.js';
 import { addDays } from '../core/date.js';
@@ -84,6 +85,20 @@ export function init({ store, clock }) {
     upcomingOpen = e.target.open;
     try { localStorage.setItem(OPEN_KEY, upcomingOpen ? '1' : '0'); } catch { /* storage unavailable */ }
   }, true); // toggle doesn't bubble
+
+  // Whether Upcoming is drawn at all, remembered on this device only (Options, List). Shown unless turned off.
+  const SHOW_KEY = 'planner:showUpcoming';
+  let upcomingShown = true;
+  try { upcomingShown = localStorage.getItem(SHOW_KEY) !== '0'; } catch { /* storage unavailable */ }
+  const showBox = document.getElementById('showUpcoming');
+  if (showBox) {
+    showBox.checked = upcomingShown;
+    showBox.addEventListener('change', () => {
+      upcomingShown = showBox.checked;
+      try { localStorage.setItem(SHOW_KEY, upcomingShown ? '1' : '0'); } catch { /* storage unavailable */ }
+      render();
+    });
+  }
 
   // An upcoming row: tapping it opens the edit sheet.
   function upcomingRow(todo) {
@@ -209,7 +224,7 @@ export function init({ store, clock }) {
       for (const todo of todos) ul.append(row(todo, today));
       return ul;
     };
-    // The section is always drawn, so the space above Upcoming stays. With nothing
+    // The section is always drawn, so the space above Upcoming (when shown) stays. With nothing
     // in it: no todos due today, or all of them checked off and put away. (A todo moved to Tomorrow isn't counted.)
     {
       const section = el('section', 'today');
@@ -227,7 +242,7 @@ export function init({ store, clock }) {
       if (shown.ungrouped.length) section.append(rows(shown.ungrouped));
       list.append(section);
     }
-    list.append(upcoming(today));
+    if (upcomingShown) list.append(upcoming(today));
 
     if (focusKey) restoreFocus(focusKey, quiet);
   }
@@ -312,7 +327,8 @@ export function init({ store, clock }) {
     const at = Math.min(index, all.length - 1);
     // Nearest first; rows that refuse focus are skipped.
     const order = [...all.slice(at), ...all.slice(0, Math.max(at, 0)).reverse()];
-    // None left: the Upcoming summary (always drawn, and in the list, so the next render keeps it), else +.
+    // None left: the Upcoming summary (drawn unless turned off in Options, and in the list, so the next render
+    // keeps it), else +.
     if (!order.some((node) => tryFocus(node, opts)) && !tryFocus(list.querySelector('.upcoming summary'), opts)) addBtn.focus(opts);
   }
 
