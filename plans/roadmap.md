@@ -1,14 +1,14 @@
 # Roadmap
 
-## Next (2026-11-28, session 2 of the day, orchestrator; committed, not pushed or released)
+## Next (2026-11-28, session 2 of the day, orchestrator; released 8c29c23e85 the same day)
 
-**Done this session (5a621d3 to a68693c, not pushed, not released):**
+**Done this session (5a621d3 to a68693c, released 8c29c23e85):**
 - New-group field, Sam's option A from a review of the flow. A typed name that's already a group, in any case, uses that group; it used to block Save with "already exists". Return in the field closes the keyboard and leaves the sheet open; Save saves. Names cap at 40 characters, new and renamed, in the UI only (old backups stay valid). Long names wrap in headings and the delete confirm. An empty name marks the field invalid for VoiceOver.
 - Review nits fixed: focus on + survives a return with Upcoming off; task labels carry priority, the due line, and the repeat for VoiceOver; focus on a struck or Upcoming row falls back sensibly at a day change and on a return the next morning; no browser menu on an open row's strip; renaming a group in Options keeps focus and the keyboard, and a rejected name reverts; the title field ignores Safari's composition-ending Enter; the old plans note "Other" is ordinary.
 - Plan reviews 2, cold reviews 4 (only round 3 found something Important: focus lost on a return the next morning, fixed), docs check 1, then a medium code review (2 nits fixed). npm test 196/196 in five timezones; `npm run test:browser` 7/7 headless.
 
 **Next, in order:**
-1. Sam pushes and releases (`npm run release`).
+1. Released 8c29c23e85 (Sam, 2026-11-28).
 2. Sam's phone checks after release 65bd942e7e (still owed): in Options, List, turn Show Upcoming off; Upcoming stays gone after closing and reopening; on again, it returns as before. The 7 a.m. notification on 2026-11-29 reads "9 items due today", then "from Planner".
 3. Sam's phone checks after this release: Options fills the screen (Sam's 11-27 note says it doesn't; it went full screen 11-25 in 0eede93; say where any gap is); new group: type an existing group's name in lower case and Save (it joins that group); Return in the name field (keyboard closes, sheet stays); rename a group in Options and tap the form bar's next arrow (keyboard stays up).
 4. Claude's next batch (one session, `groups.js`, `today-view.js`, `model.js`): give groups without an `order` one on load, so renaming one can't reorder the list and close the keyboard; at a day change, focus on a row's action falls back to that row's neighbour, not the top; on a return across midnight with focus kept, the clock's render restores focus without scrolling (pre-existing; unchecked on the phone).
