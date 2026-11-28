@@ -256,8 +256,9 @@ export function init({ store, clock }) {
     if (upcomingShown) list.append(upcoming(today));
 
     if (focusKey) restoreFocus(focusKey, quiet);
-    // Its row gone with the day: the nearest check-off where it was, else Upcoming, else +, without scrolling.
-    if (focusKey && dayChanged && document.activeElement === document.body) refocus(Math.max(focusIndex, 0), { preventScroll: true });
+    // Its row gone with the day: the nearest check-off where it was, else Upcoming, else +, without scrolling. Only
+    // from today's list: an Upcoming row isn't chased into it.
+    if (focusKey?.section === 'today' && dayChanged && document.activeElement === document.body) refocus(Math.max(focusIndex, 0), { preventScroll: true });
   }
 
   // Focus survives a redraw. A key says what had focus: the Upcoming summary, or a row

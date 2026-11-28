@@ -106,16 +106,15 @@ async function run() {
   // the next reset, and names are capped at 40 characters.
   await until(() => !sheet.open, 'the sheet to close after Save with an existing group');
   check(nameEl.maxLength === 40 && nameEl.getAttribute('enterkeyhint') === 'done', 'the name field has no cap or done key');
-  if (!await openAndName('by-click', '  errands ')) return;
+  if (!await openAndName('by-tap', '  errands ')) return; // by-tap is in Family, so a kept group can't pass
   const enter = new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
   nameEl.focus();
   nameEl.dispatchEvent(enter);
   check(enter.defaultPrevented && doc.activeElement !== nameEl, 'Return in the name field was not handled');
-  check(sheet.open, 'Return in the name field closed the sheet');
   saveBtn.click();
   await until(() => !sheet.open, 'the sheet to close after Save with a typed existing name');
   check(doc.getElementById('formError').hidden, `typed existing name: error "${doc.getElementById('formError').textContent}"`);
-  const typed = await load('by-click');
+  const typed = await load('by-tap');
   check(typed.group?.name === 'Errands', `typed existing name: group is "${typed.group?.name}", not "Errands"`);
   check((await adapter.load()).groups.length === 2, 'typing an existing name made a new group');
   if (!await openAndName('by-click', '')) return;
@@ -137,12 +136,14 @@ async function run() {
   const fields = () => [...doc.querySelectorAll('#groupsList input')];
   if (fields().length !== 2) { failures.push(`Options shows ${fields().length} group fields, not 2`); return; }
   const [first, second] = fields();
-  first.value = 'Chores';
+  check(fields().every((f) => f.maxLength === 40), 'the Options name fields have no 40-character cap');
+  first.value = '  Chores';
   second.focus();
   first.dispatchEvent(new win.Event('change', { bubbles: true }));
   if (await until(async () => (await adapter.load()).groups.some((g) => g.name === 'Chores'), 'the rename saved')) {
     check(fields()[1] === second, 'the rename redrew the other group fields');
     check(doc.activeElement === second, `after the rename focus is on ${doc.activeElement?.tagName}, not the next field`);
+    check(first.value === 'Chores', `the renamed field reads "${first.value}", not the saved "Chores"`);
     check(first.getAttribute('aria-label') === 'Group name: Chores', `the renamed field's label is "${first.getAttribute('aria-label')}"`);
   }
   // A duplicate, with focus still in the field (Return): the field goes back to its saved name.

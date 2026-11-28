@@ -111,17 +111,16 @@ export function init({ list }) {
   });
 
   // Right-click on a task opens its row's actions, or closes them if it was open; the browser's menu never shows
-  // on a task (and the iOS callout is blocked in CSS, -webkit-touch-callout). Finished and Upcoming rows have no
-  // actions. With no press first (the keyboard's menu key), the row's own state decides.
+  // on a task or on a row's action strip (and the iOS callout is blocked in CSS, -webkit-touch-callout). Finished
+  // and Upcoming rows have no actions. With no press first (the keyboard's menu key), the row's own state decides.
   document.addEventListener('keydown', () => { closedByPress = null; }, true);
   list.addEventListener('contextmenu', (e) => {
     const closed = closedByPress;
     closedByPress = null;
     const li = e.target.closest('.task')?.closest('.row');
-    // The menu key with focus on an open row's action: close the row, moving focus to its task, since focus on an
-    // action holds the row open. (A right-click on the strip already closed it at pointerdown; a long-press there
-    // is left alone, so the strip doesn't slide away under the finger.)
-    // Otherwise, on the strip: the browser's menu never shows there either.
+    // On the strip: no browser menu. With focus on one of its actions (the menu key), also close the row, moving
+    // focus to its task, since focus on an action holds the row open. Otherwise the row is left as it is: a
+    // right-click there already closed it at pointerdown, and a long-press mustn't slide the strip from under the finger.
     const onAction = e.target.closest('.actions')?.closest('.row');
     if (onAction && swipeable(onAction)) {
       e.preventDefault();

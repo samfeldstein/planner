@@ -134,7 +134,7 @@ async function run() {
     win.dispatchEvent(new win.Event('focus'));
     check(!row('q'), 'test arrangement: the struck row is still drawn on the new day');
     const at = doc.activeElement;
-    check(at?.matches?.('.today .task'), `after the day changed focus is on ${at?.className || at?.tagName}, not a todo`);
+    check(at === row('r')?.querySelector('.task'), `after the day changed focus is on ${at?.closest?.('.row')?.dataset.id ?? at?.tagName}, not the todo after q's place (r)`);
   } finally {
     win.Date = RealDate;
   }

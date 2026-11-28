@@ -17,14 +17,15 @@ export function init({ store }) {
   const label = (act, name) => (act === 'delete' ? `Delete group ${name}` : `Move ${act} ${name}`);
 
   // Same groups in the same order (a rename): update the rows in place, so the field with focus, and the keyboard,
-  // stay put (the form bar's next arrow fires change on the field it leaves). A focused field keeps what is typed.
+  // stay put (the form bar's next arrow fires change on the field it leaves).
   function update(groups) {
     const rows = [...list.children];
     if (rows.length !== groups.length || rows.some((li, i) => li.dataset.id !== groups[i].id)) return false;
     groups.forEach((g, i) => {
       const li = rows[i];
       const input = li.querySelector('input');
-      if (input !== document.activeElement) input.value = g.name;
+      // A focused field keeps what is typed, but takes the saved name once it matches up to spaces (after a save).
+      if (input !== document.activeElement || input.value.trim() === g.name) input.value = g.name;
       input.setAttribute('aria-label', `Group name: ${g.name}`);
       for (const b of li.querySelectorAll('button')) b.setAttribute('aria-label', label(b.dataset.act, g.name));
       li.querySelector('[data-act="up"]').disabled = i === 0;
