@@ -18,7 +18,7 @@
 - Checked by Sam on 2026-11-25 in the phone preview (a Safari tab from `npm run dev`), not yet in the installed app: swipe open and closed, tapping each action, and the Options screen ("looks good").
 - Released 2026-11-25 (version 5bad1fb718). Sam checked the installed app the same day: swipe, each action, and Options good; landscape on the notch side works. A long-press does not open the row (so iOS fires no right-click for it).
 - Also good on 2026-11-25: a diagonal swipe, starting a scroll on a row, a slow tap that closes an open row, a pinch on a row, and the Upcoming position.
-- Sam checks the morning notification on 2026-11-26: "Planner" on top and "x items due today" below, or still "Planner, from Planner"?
+- Morning notification: Sam's lock screen on 2026-11-28 showed "Planner / from Planner / 9 items due today". iOS adds "from Planner" to every web app notification and nothing removes it (Progressier and PushAlert help pages). Done 2026-11-28 (Sam's pick): the count is the title, with no body. Sam checks the next morning after release.
 - VoiceOver checks can't come from Sam (he doesn't use VoiceOver): the actions off-screen until swiped, focus sliding the row open, where focus lands after Edit and Save, and whether the header's "Options" is mixed up with the row actions.
 - Swipe distance (Sam's call): a row stays open only when it's dragged past half its strip, so about 120px with three actions and 80px with two. The Options button needed 40px. Lower it if it feels stiff.
 - Known trade-off, kept on purpose: on an open row, a tap on its action strip (about two thirds of the row) runs that action.
@@ -50,14 +50,14 @@ None.
 
 ## To do
 
-- [ ] No blue background when touching an item (Sam, Apple Note, 2026-11-25). Probably the iOS `:active` flash the phone checks under Next ask about (unchecked).
+- [x] No blue background when touching an item (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the task's `:active` background (`--hairline`, light blue) is gone; the strip's pressed colour stays. Phone check after release.
 - [ ] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25).
-- [ ] A group can't be named "Other" (Sam, Apple Note, 2026-11-25).
-- [ ] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26).
-- [ ] Remove the lines from section headings (Sam, Apple Note, 2026-11-27).
+- [x] A group can't be named "Other" (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the name was reserved for an old ungrouped heading that's no longer drawn. Older plans (`data-extensibility.md`, `mobile-ux.md`) still call it reserved. A group named Other that sorts last sits just above the ungrouped todos, which have no heading.
+- [ ] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26). 2026-11-28, Sam: "upcoming section is being removed anyway". Removal or a switch in Options: not yet decided.
+- [x] Remove the lines from section headings (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the underline under group names (and Upcoming's day labels) and the line above Upcoming, Sam's pick; the Options section lines stay.
 - [ ] The options screen should take up the whole screen, the way the edit screen does; all popup screens should (Sam, Apple Note, 2026-11-27). Options (the header's three dots) went full screen on 2026-11-25, so this may mean another popup (unchecked).
-- [ ] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27; the note says "swipe left", and the actions open on a swipe right).
-- [ ] The due or overdue date disappears when a todo is struck through, which shifts the layout (Sam, Apple Note, 2026-11-27).
+- [x] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the open strip paints over the square, and a tap on the square now reaches the todo (it did nothing before).
+- [x] The due or overdue date disappears when a todo is struck through, which shifts the layout (Sam, Apple Note, 2026-11-27). Done 2026-11-28: a struck overdue todo keeps its "Due …" line, in grey.
 
 - [x] Remove the Completed section (Sam, Apple Note, 2026-11-23; decided 2026-11-25; done 2026-11-25, see Next). Why: struck-off todos stay in the list until the app is left, which gives enough time to undo one checked off by accident. No recorded reason for adding it was found (roadmap and commits of 2026-11-13 say what it does, not why). Put-away todos then just leave the list; the header's done of total still counts them (Sam's pick).
 - [x] Remove the add-a-task field (Sam, Apple Note, 2026-11-23); the + button is enough. Done 2026-11-24 (6572649): the + handler lives in `sheet.js`; with no rows left, focus goes to the Upcoming summary, then +.
