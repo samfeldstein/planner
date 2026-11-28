@@ -7,7 +7,8 @@
 **Next, in order:**
 1. Released 2d835c9ad8 (Sam, 2026-11-28).
 2. Sam's phone checks after release: passed 2026-11-28 (no blue flash, no heading lines, strip covers the square, struck date kept in grey). Still owed: the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
-3. Claude, one session: hide Upcoming from the menu (To do, Sam's 11-26 note: a switch in Options, presumably; ask Sam only if the switch's wording or default needs it).
+3. Done 2026-11-28 (side session, branch `claude/sleepy-kapitsa-bb04ee`, not released): Options has a new List block, between Groups and Badge, with a Show Upcoming checkbox. It's on by default and remembered on the device (localStorage, not the backup). Off, Upcoming isn't drawn at all, so todos due later can't be seen or edited until their day. New browser test `tests/browser/upcoming.html`. Report: `docs/session-reports/2026-11-28-planner-upcoming.md`.
+4. Sam's phone checks after that release: in Options, List, turn off Show Upcoming. Upcoming should leave the main list and stay gone after closing and reopening the app. Turn it back on: Upcoming returns, open or closed as before.
 
 **Waiting on Sam (not Claude's next):** what's wrong with the new-group flow (To do), and which popup still isn't full screen (To do; Options already is).
 
@@ -65,7 +66,7 @@ None.
 - [x] No blue background when touching an item (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the task's `:active` background (`--hairline`, light blue) is gone; the strip's pressed colour stays. Phone check after release.
 - [ ] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25).
 - [x] A group can't be named "Other" (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the name was reserved for an old ungrouped heading that's no longer drawn. Older plans (`data-extensibility.md`, `mobile-ux.md`) still call it reserved. A group named Other that sorts last sits just above the ungrouped todos, which have no heading.
-- [ ] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26).
+- [x] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26). Done 2026-11-28 (not released): Options, List, Show Upcoming, on by default. Read as a switch; if Sam meant moving Upcoming into Options instead, that's a new task.
 - [x] Remove the lines from section headings (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the underline under group names (and Upcoming's day labels) and the line above Upcoming, Sam's pick; the Options section lines stay.
 - [ ] The options screen should take up the whole screen, the way the edit screen does; all popup screens should (Sam, Apple Note, 2026-11-27). Options (the header's three dots) went full screen on 2026-11-25, so this may mean another popup (unchecked).
 - [x] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the open strip paints over the square, and a tap on the square now reaches the todo (it did nothing before).
