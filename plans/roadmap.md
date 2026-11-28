@@ -6,7 +6,7 @@
 
 **Next, in order:**
 1. Released 2d835c9ad8 (Sam, 2026-11-28).
-2. Sam's phone checks after release: a touched todo no longer flashes blue; group names have no underline and nothing above Upcoming; an open strip covers a priority todo's square; checking off an overdue todo keeps its date (grey); the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
+2. Sam's phone checks after release: passed 2026-11-28 (no blue flash, no heading lines, strip covers the square, struck date kept in grey). Still owed: the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
 3. Claude, one session: hide Upcoming from the menu (To do, Sam's 11-26 note: a switch in Options, presumably; ask Sam only if the switch's wording or default needs it).
 
 **Waiting on Sam (not Claude's next):** what's wrong with the new-group flow (To do), and which popup still isn't full screen (To do; Options already is).
