@@ -259,8 +259,9 @@ export function init({ store, clock }) {
     if (upcomingShown) list.append(upcoming(today));
 
     if (focusKey) restoreFocus(focusKey, quiet);
-    // Its row gone, without scrolling: from today's list, the nearest check-off where it was, else Upcoming, else +;
-    // from Upcoming (its todo may now be due today), the Upcoming summary first, never the row.
+    // Its row gone, without scrolling: from today's list, the nearest check-off where it was (the first one on a
+    // return, when nothing had focus to place it), else Upcoming, else +; from Upcoming (its todo may now be due
+    // today), the Upcoming summary first, never the row.
     if (focusKey && fallBack && document.activeElement === document.body) {
       const opts = { preventScroll: true };
       if (focusKey.section !== 'upcoming' || !tryFocus(list.querySelector('.upcoming summary'), opts)) refocus(Math.max(focusIndex, 0), opts);

@@ -144,6 +144,7 @@ async function run() {
     fRow().focus();
     check(doc.activeElement === fRow(), 'test arrangement: the Upcoming row f did not take focus');
     set('hidden');
+    check(doc.activeElement === fRow(), 'test arrangement: leaving moved focus off f');
     doc.activeElement.blur();
     w.Date = class extends Real {
       constructor(...a) { if (a.length) super(...a); else super(Real.now() + 864e5); }
@@ -157,6 +158,12 @@ async function run() {
     } finally {
       w.Date = Real;
     }
+    // A return with nothing focused on leaving moves no focus.
+    doc.activeElement.blur();
+    set('hidden');
+    set('visible');
+    delete doc.visibilityState;
+    check(doc.activeElement === doc.body, `a return with no saved focus moved focus to ${doc.activeElement?.tagName}`);
   }
 }
 
