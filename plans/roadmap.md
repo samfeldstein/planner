@@ -1,22 +1,29 @@
 # Roadmap
 
-## Next (2026-11-28, evening, orchestrator; not released)
+## Next (2026-11-28, session 2 of the day, orchestrator; committed, not pushed or released)
 
-**Done this session (5a621d3 to ba33e21, not released):**
+**Done this session (5a621d3 to a68693c, not pushed, not released):**
 - New-group field, Sam's option A from a review of the flow. A typed name that's already a group, in any case, uses that group; it used to block Save with "already exists". Return in the field closes the keyboard and leaves the sheet open; Save saves. Names cap at 40 characters, new and renamed, in the UI only (old backups stay valid). Long names wrap in headings and the delete confirm. An empty name marks the field invalid for VoiceOver.
-- Review nits fixed: focus on + survives a return with Upcoming off; task labels carry priority, the due line, and the repeat for VoiceOver; focus on a struck row moves to the nearest todo at a day change; no browser menu on an open row's strip; renaming a group in Options keeps focus and the keyboard, and a rejected name reverts; the title field ignores Safari's composition-ending Enter; the old plans note "Other" is ordinary.
-- Cold reviews (each found nothing Important but round 3): round 3 found focus lost on a return the next morning (the clock's day-change render runs before the return's); fixed in 856d2f7 for every return. Commits 5a621d3 to ba33e21.
-- Left: Ctrl+click on an open row's action on Windows or Linux (not worth the platform check); the Options keyboard reveal test (phone only). Pre-existing, from round 4: on a return across midnight with focus kept, the clock's render restores focus without `preventScroll`, so the list may scroll (unchecked on the phone). Groups with no `order` (old imports) sort by name, so renaming one can reorder the list and close the keyboard.
+- Review nits fixed: focus on + survives a return with Upcoming off; task labels carry priority, the due line, and the repeat for VoiceOver; focus on a struck or Upcoming row falls back sensibly at a day change and on a return the next morning; no browser menu on an open row's strip; renaming a group in Options keeps focus and the keyboard, and a rejected name reverts; the title field ignores Safari's composition-ending Enter; the old plans note "Other" is ordinary.
+- Plan reviews 2, cold reviews 4 (only round 3 found something Important: focus lost on a return the next morning, fixed), docs check 1, then a medium code review (2 nits fixed). npm test 196/196 in five timezones; `npm run test:browser` 7/7 headless.
 
-**Sam checks on the phone after release:** Options fills the screen (Sam's note of 11-27 says it doesn't; it went full screen 11-25 in 0eede93; say where any gap is); new group: type an existing group's name in lower case and Save (it joins that group), Return in the name field (keyboard closes, sheet stays); renaming a group in Options and tapping the form bar's next arrow (keyboard stays up).
+**Next, in order:**
+1. Sam pushes and releases (`npm run release`).
+2. Sam's phone checks after release 65bd942e7e (still owed): in Options, List, turn Show Upcoming off; Upcoming stays gone after closing and reopening; on again, it returns as before. The 7 a.m. notification on 2026-11-29 reads "9 items due today", then "from Planner".
+3. Sam's phone checks after this release: Options fills the screen (Sam's 11-27 note says it doesn't; it went full screen 11-25 in 0eede93; say where any gap is); new group: type an existing group's name in lower case and Save (it joins that group); Return in the name field (keyboard closes, sheet stays); rename a group in Options and tap the form bar's next arrow (keyboard stays up).
+4. Claude's next batch (one session, `groups.js`, `today-view.js`, `model.js`): give groups without an `order` one on load, so renaming one can't reorder the list and close the keyboard; at a day change, focus on a row's action falls back to that row's neighbour, not the top; on a return across midnight with focus kept, the clock's render restores focus without scrolling (pre-existing; unchecked on the phone).
 
-**New-group flow, still open from the review:** getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain if A isn't enough.
+**Waiting on Sam:** the phone checks above; whether option A is enough for the new-group flow. Still open from the review: getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain.
+
+**Left on purpose:** Ctrl+click on an open row's action on Windows or Linux (not worth a platform check); the Options keyboard reveal test (phone only); a cancelled long-press on the strip may send a click on Android Chrome (unchecked; iOS is the target).
+
+**Limits hit:** headless Chrome can't start in the sandbox (exit 21); the browser tests ran from Claude's Bash with the sandbox off, all seven passing.
 
 ## Earlier (2026-11-28, session 1 of the day, orchestrator; released 2d835c9ad8 the same day)
 
 **Done this session (released 2d835c9ad8):** five Apple Note fixes and the notification title (see To do, all marked done 2026-11-28): no pressed background on a touched todo; a group can be named "Other"; no underline under group names and no line above Upcoming (Sam's pick; Options keeps its section lines); an open action strip covers the priority square, and a tap on the square now reaches the todo; a struck overdue todo keeps its "Due …" line in grey; the morning notification's title is the count, with no body. New browser test `tests/browser/rows.html` (each check fails on the old code). Plan review, then cold reviews 2 (round 1: a weak test, fixed; round 2: clean, nits fixed), then a medium code review (one test nit fixed). npm test 195/195 in five timezones; `npm run test:browser` 6/6, headless.
 
-**Next, in order:**
+**Next then, in order (items 2 and 4 carried to the newest Next):**
 1. Released 2d835c9ad8 (Sam, 2026-11-28).
 2. Sam's phone checks after release: passed 2026-11-28 (no blue flash, no heading lines, strip covers the square, struck date kept in grey). Still owed: the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
 3. Done 2026-11-28 (side session, merged 226d9d6, released 65bd942e7e by Sam the same day): Options has a new List block, between Groups and Badge, with a Show Upcoming checkbox. It's on by default and remembered on the device (localStorage, not the backup). Off, Upcoming isn't drawn at all, so todos due later can't be seen or edited until their day. New browser test `tests/browser/upcoming.html`. Report: `plans/session-reports/2026-11-28-planner-upcoming.md`.
