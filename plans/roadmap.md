@@ -1,11 +1,11 @@
 # Roadmap
 
-## Next (2026-11-28, session 1 of the day, orchestrator; committed, not released or pushed)
+## Next (2026-11-28, session 1 of the day, orchestrator; released 2d835c9ad8 the same day)
 
-**Done this session (not released):** five Apple Note fixes and the notification title (see To do, all marked done 2026-11-28): no pressed background on a touched todo; a group can be named "Other"; no underline under group names and no line above Upcoming (Sam's pick; Options keeps its section lines); an open action strip covers the priority square, and a tap on the square now reaches the todo; a struck overdue todo keeps its "Due …" line in grey; the morning notification's title is the count, with no body. New browser test `tests/browser/rows.html` (each check fails on the old code). Plan review, then cold reviews 2 (round 1: a weak test, fixed; round 2: clean, nits fixed), then a medium code review (one test nit fixed). npm test 195/195 in five timezones; `npm run test:browser` 6/6, headless.
+**Done this session (released 2d835c9ad8):** five Apple Note fixes and the notification title (see To do, all marked done 2026-11-28): no pressed background on a touched todo; a group can be named "Other"; no underline under group names and no line above Upcoming (Sam's pick; Options keeps its section lines); an open action strip covers the priority square, and a tap on the square now reaches the todo; a struck overdue todo keeps its "Due …" line in grey; the morning notification's title is the count, with no body. New browser test `tests/browser/rows.html` (each check fails on the old code). Plan review, then cold reviews 2 (round 1: a weak test, fixed; round 2: clean, nits fixed), then a medium code review (one test nit fixed). npm test 195/195 in five timezones; `npm run test:browser` 6/6, headless.
 
 **Next, in order:**
-1. Sam releases: `npm run release` in the planner folder (tests, build, commit `docs/`, push). It's in the wrap-up push block.
+1. Released 2d835c9ad8 (Sam, 2026-11-28).
 2. Sam's phone checks after release: a touched todo no longer flashes blue; group names have no underline and nothing above Upcoming; an open strip covers a priority todo's square; checking off an overdue todo keeps its date (grey); the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
 3. Claude, one session: hide Upcoming from the menu (To do, Sam's 11-26 note: a switch in Options, presumably; ask Sam only if the switch's wording or default needs it).
 
