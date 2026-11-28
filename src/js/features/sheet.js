@@ -254,6 +254,7 @@ export function init({ store, clock }) {
   });
 
   groupEl.addEventListener('change', () => {
+    showError(''); // also clears the name field's invalid mark
     newGroupEl.hidden = groupEl.value !== NEW_GROUP;
     if (!newGroupEl.hidden) newGroupEl.focus();
   });

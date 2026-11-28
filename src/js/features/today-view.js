@@ -200,7 +200,7 @@ export function init({ store, clock }) {
     const today = clock.today();
     const renderMode = mode;
     mode = null;
-    const { key: focusKey, quiet } = focusKeyForRender(renderMode);
+    const { key: focusKey, quiet, tapped } = focusKeyForRender(renderMode);
     // A new day drops the struck rows and moves Upcoming todos into today, so a focus key may have nowhere to go back
     // to; so may the key saved on leaving, on a return (the clock's day-change render runs first, so the return's
     // render no longer sees the new day). Both fall back at the end of render.
@@ -262,7 +262,7 @@ export function init({ store, clock }) {
     // Its row gone, without scrolling: from today's list, the nearest check-off where it was (the first one on a
     // return, when nothing had focus to place it), else Upcoming, else +; from Upcoming (its todo may now be due
     // today), the Upcoming summary first, never the row.
-    if (focusKey && fallBack && document.activeElement === document.body) {
+    if (focusKey && !tapped && fallBack && document.activeElement === document.body) { // a tap's key: nothing had focus
       const opts = { preventScroll: true };
       if (focusKey.section !== 'upcoming' || !tryFocus(list.querySelector('.upcoming summary'), opts)) refocus(Math.max(focusIndex, 0), opts);
     }
@@ -299,7 +299,7 @@ export function init({ store, clock }) {
     // A tap on a row other than the focused one wins: a click (or VoiceOver) may not move focus.
     const tap = renderMode === null && free && lastTap && performance.now() - lastTap.at < TAP_MS ? lastTap.key : null;
     if (!key && active === document.body && resuming && saved) return { key: saved, quiet: true };
-    if (tap && key?.id !== tap.id) return { key: tap, quiet: true };
+    if (tap && key?.id !== tap.id) return { key: tap, quiet: true, tapped: true };
     return { key, quiet: quietly };
   }
 
