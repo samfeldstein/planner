@@ -127,6 +127,37 @@ async function run() {
   } finally {
     win.Date = RealDate;
   }
+
+  // The same from a return the next morning: left with focus on an Upcoming row, iOS cleared focus, and the clock's
+  // day-change render runs before the return's. Focus still lands on the Upcoming summary.
+  await adapter.commit([todo('f', 'Pick up the parcel', addDays(today, 1))]);
+  await load();
+  const fRow = () => doc.querySelector('.upcoming .row[data-id="f"] .task');
+  if (!await until(() => fRow() && upcoming()?.querySelector('details')?.open, 'f in an open Upcoming')) return;
+  {
+    const w = frame.contentWindow;
+    const Real = w.Date;
+    const set = (state) => {
+      Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
+      doc.dispatchEvent(new w.Event('visibilitychange'));
+    };
+    fRow().focus();
+    check(doc.activeElement === fRow(), 'test arrangement: the Upcoming row f did not take focus');
+    set('hidden');
+    doc.activeElement.blur();
+    w.Date = class extends Real {
+      constructor(...a) { if (a.length) super(...a); else super(Real.now() + 864e5); }
+      static now() { return Real.now() + 864e5; }
+    };
+    try {
+      set('visible');
+      delete doc.visibilityState;
+      check(row('f'), 'test arrangement: f is not in today\'s list after the return');
+      check(doc.activeElement === upcoming()?.querySelector('summary'), `after a return on a new day focus is on ${doc.activeElement?.tagName}, not the Upcoming summary`);
+    } finally {
+      w.Date = Real;
+    }
+  }
 }
 
 try {

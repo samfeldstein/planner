@@ -201,8 +201,11 @@ export function init({ store, clock }) {
     const renderMode = mode;
     mode = null;
     const { key: focusKey, quiet } = focusKeyForRender(renderMode);
-    // A new day drops the struck rows, so focus on one has nowhere to go back to (see the end of render).
+    // A new day drops the struck rows and moves Upcoming todos into today, so a focus key may have nowhere to go back
+    // to; so may the key saved on leaving, on a return (the clock's day-change render runs first, so the return's
+    // render no longer sees the new day). Both fall back at the end of render.
     const dayChanged = finishedDay !== null && finishedDay !== today;
+    const fallBack = dayChanged || renderMode === 'resume';
     const focusIndex = checks().indexOf(document.activeElement);
 
     const parts = dateParts(today);
@@ -256,9 +259,9 @@ export function init({ store, clock }) {
     if (upcomingShown) list.append(upcoming(today));
 
     if (focusKey) restoreFocus(focusKey, quiet);
-    // Its row gone with the day, without scrolling: from today's list, the nearest check-off where it was, else
-    // Upcoming, else +; from Upcoming (its todo may now be due today), the Upcoming summary first, never the row.
-    if (focusKey && dayChanged && document.activeElement === document.body) {
+    // Its row gone, without scrolling: from today's list, the nearest check-off where it was, else Upcoming, else +;
+    // from Upcoming (its todo may now be due today), the Upcoming summary first, never the row.
+    if (focusKey && fallBack && document.activeElement === document.body) {
       const opts = { preventScroll: true };
       if (focusKey.section !== 'upcoming' || !tryFocus(list.querySelector('.upcoming summary'), opts)) refocus(Math.max(focusIndex, 0), opts);
     }
