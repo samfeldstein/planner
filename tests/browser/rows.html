@@ -4,7 +4,7 @@
 <pre id="out">running…</pre>
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
-// The priority square sits under an open action strip and lets a tap through to the task; checking off an
+// Group names have no underline and Upcoming no line above it. The priority square sits under an open action strip and lets a tap through to the task; checking off an
 // overdue todo keeps its "Due …" line (greyed), so the row keeps its height. Transitions are off in the frame.
 import { createIdbAdapter } from '../../src/js/data/db.js';
 import { todayLocal } from '../../src/js/core/date.js';
@@ -28,13 +28,14 @@ async function run() {
   localStorage.removeItem('planner:upcomingOpen');
 
   const stamp = new Date().toISOString();
-  const todo = (id, title, priority, due) => ({ store: 'todos', type: 'put', value: {
-    id, title, due, part: 'morning', groupId: null, priority, recur: null, lastDone: null, createdAt: stamp, updatedAt: stamp,
+  const todo = (id, title, priority, due, groupId = null) => ({ store: 'todos', type: 'put', value: {
+    id, title, due, part: 'morning', groupId, priority, recur: null, lastDone: null, createdAt: stamp, updatedAt: stamp,
   } });
   const adapter = createIdbAdapter();
   await adapter.commit([
     todo('p', 'File the report', 1, '2020-01-15'), // overdue whatever today is
-    todo('q', 'Water plants', 0, todayLocal()),
+    todo('q', 'Water plants', 0, todayLocal(), 'g1'),
+    { store: 'groups', type: 'put', value: { id: 'g1', name: 'Home', order: 1, createdAt: stamp } },
   ]);
 
   const frame = document.getElementById('app');
@@ -51,6 +52,14 @@ async function run() {
   const row = (id) => doc.querySelector(`.today .row[data-id="${id}"]`);
   if (!await until(() => row('p') && row('q'), 'the rows')) return;
   check(row('p').classList.contains('top'), 'test setup: p is not drawn as top priority');
+
+  // No line under a group name, and none above Upcoming.
+  const h2 = doc.querySelector('.today .group h2');
+  check(h2, 'test setup: no group heading');
+  if (h2) check(win.getComputedStyle(h2).borderBottomStyle === 'none', 'a group name is underlined');
+  const up = doc.querySelector('#list > section.upcoming');
+  if (up) check(win.getComputedStyle(up).borderTopStyle === 'none', 'there is a line above Upcoming');
+  else failures.push('test setup: no Upcoming section');
 
   // The square's centre, in the frame's viewport.
   const squareCentre = () => {

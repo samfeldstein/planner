@@ -160,25 +160,22 @@ button { cursor: pointer; }
 
 /* Today list */
 
-/* A group label (today's groups, Upcoming's days): small, letter-spaced, with a ruled underline.
+/* A group label (today's groups, Upcoming's days): small and letter-spaced, with no underline.
    Both are h2s: the Upcoming summary isn't a heading. */
 #list h2 {
   margin: 20px var(--gutter) 0 var(--text-x);
-  padding-bottom: 2px;
   font: 400 1.05rem/1.3 var(--hand);
   letter-spacing: 0.08em;
   color: var(--ink-2);
-  border-bottom: 1px solid var(--hairline);
 }
 
 /* Ungrouped todos come after the groups; a gap keeps them out of the last group. */
 #list .group + ul { margin-top: 14px; }
 
-/* A ruled line between sections, full bleed like the page's own lines, centred in the gap. */
+/* Space between sections, with no line. */
 #list > section + section {
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--hairline);
 }
 
 /* Upcoming: below the list, collapsed by default. Same size as the Options screen's headings. */

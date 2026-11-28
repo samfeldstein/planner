@@ -209,7 +209,7 @@ export function init({ store, clock }) {
       for (const todo of todos) ul.append(row(todo, today));
       return ul;
     };
-    // The section is always drawn, so the ruled line above Upcoming stays. With nothing
+    // The section is always drawn, so the space above Upcoming stays. With nothing
     // in it: no todos due today, or all of them checked off and put away. (A todo moved to Tomorrow isn't counted.)
     {
       const section = el('section', 'today');
