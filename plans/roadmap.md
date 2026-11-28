@@ -50,6 +50,15 @@ None.
 
 ## To do
 
+- [ ] No blue background when touching an item (Sam, Apple Note, 2026-11-25). Probably the iOS `:active` flash the phone checks under Next ask about (unchecked).
+- [ ] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25).
+- [ ] A group can't be named "Other" (Sam, Apple Note, 2026-11-25).
+- [ ] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26).
+- [ ] Remove the lines from section headings (Sam, Apple Note, 2026-11-27).
+- [ ] The options screen should take up the whole screen, the way the edit screen does; all popup screens should (Sam, Apple Note, 2026-11-27). Options (the header's three dots) went full screen on 2026-11-25, so this may mean another popup (unchecked).
+- [ ] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27; the note says "swipe left", and the actions open on a swipe right).
+- [ ] The due or overdue date disappears when a todo is struck through, which shifts the layout (Sam, Apple Note, 2026-11-27).
+
 - [x] Remove the Completed section (Sam, Apple Note, 2026-11-23; decided 2026-11-25; done 2026-11-25, see Next). Why: struck-off todos stay in the list until the app is left, which gives enough time to undo one checked off by accident. No recorded reason for adding it was found (roadmap and commits of 2026-11-13 say what it does, not why). Put-away todos then just leave the list; the header's done of total still counts them (Sam's pick).
 - [x] Remove the add-a-task field (Sam, Apple Note, 2026-11-23); the + button is enough. Done 2026-11-24 (6572649): the + handler lives in `sheet.js`; with no rows left, focus goes to the Upcoming summary, then +.
 - [x] Upcoming at the bottom of the screen by default (Sam, Apple Note, 2026-11-23), with its drop-down arrow clear of the + button. Done 2026-11-24 (6572649): a short list leaves Completed and Upcoming at the bottom, the summary 16px above +; a long list keeps the 16px gap. Opening Upcoming moves it up as its days fill the space.
