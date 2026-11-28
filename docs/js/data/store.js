@@ -3,7 +3,7 @@
 // Actions read today() when they run, not when the list was rendered.
 
 import { isValid, todayLocal } from '../core/date.js';
-import { isPart, normalizeTodo, sortGroups, validateGroup, validateTodo } from '../core/model.js';
+import { findGroupByName, isPart, normalizeTodo, sortGroups, validateGroup, validateTodo } from '../core/model.js';
 import { DELETE, complete, schedule, skip, tomorrow } from '../core/recur.js';
 import { partAt } from '../core/today.js';
 
@@ -88,10 +88,8 @@ export function createStore({
     const group = { id: exceptId ?? 'new', name: trimmed };
     const problem = validateGroup(group);
     if (problem) throw new Error(problem);
-    const key = trimmed.toLowerCase();
-    for (const g of groups.values()) {
-      if (g.id !== exceptId && g.name.trim().toLowerCase() === key) throw new Error(`A group named "${trimmed}" already exists`);
-    }
+    const same = findGroupByName([...groups.values()].filter((g) => g.id !== exceptId), trimmed);
+    if (same) throw new Error(`A group named "${trimmed}" already exists`);
     return trimmed;
   }
 

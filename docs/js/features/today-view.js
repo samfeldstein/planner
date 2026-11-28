@@ -22,6 +22,11 @@ function el(tag, className, text) {
   return node;
 }
 
+// A task button's accessible name, which replaces its content for screen readers: "Complete: Title, top priority,
+// Due Nov 25, Weekdays", each part only when present (commas, not the visible middle dot).
+const label = (verb, todo, meta) =>
+  `${verb}: ${todo.title}${todo.priority ? ', top priority' : ''}${meta ? `, ${meta.replaceAll(' · ', ', ')}` : ''}`;
+
 export function init({ store, clock }) {
   const list = document.getElementById('list');
   const dateEl = document.getElementById('date');
@@ -107,10 +112,10 @@ export function init({ store, clock }) {
     const task = el('button', 'task');
     task.type = 'button';
     task.dataset.act = 'edit';
-    task.setAttribute('aria-label', `Edit: ${todo.title}`);
+    const repeat = todo.recur ? recurSummary(todo.recur) : '';
+    task.setAttribute('aria-label', label('Edit', todo, repeat));
     task.append(el('span', 'title', todo.title));
-    if (todo.priority) task.append(el('span', 'vh', ', top priority'));
-    if (todo.recur) task.append(el('span', 'meta', recurSummary(todo.recur)));
+    if (repeat) task.append(el('span', 'meta', repeat));
     li.append(task);
     return li;
   }
@@ -154,16 +159,19 @@ export function init({ store, clock }) {
     const task = el('button', 'task');
     task.type = 'button';
     task.dataset.act = isDone ? 'uncomplete' : 'complete';
-    task.setAttribute('aria-label', `${isDone ? 'Undo complete' : 'Complete'}: ${todo.title}`);
 
     task.append(el('span', 'title', todo.title));
-    if (todo.priority) task.append(el('span', 'vh', ', top priority'));
+    let meta = '';
     if (overdue) {
       const repeat = todo.recur ? ` · ${recurSummary(todo.recur)}` : '';
-      task.append(el('span', isDone ? 'meta' : 'meta overdue', `Due ${shortDate(effectiveDue(todo, today))}${repeat}`));
+      meta = `Due ${shortDate(effectiveDue(todo, today))}${repeat}`;
+      task.append(el('span', isDone ? 'meta' : 'meta overdue', meta));
     } else if (todo.recur) {
-      task.append(el('span', 'meta', recurSummary(todo.recur)));
+      meta = recurSummary(todo.recur);
+      task.append(el('span', 'meta', meta));
     }
+    // The label replaces the button's content for screen readers, so it carries the priority and the due line too.
+    task.setAttribute('aria-label', label(isDone ? 'Undo complete' : 'Complete', todo, meta));
 
     if (isDone) {
       li.append(task);
@@ -192,7 +200,13 @@ export function init({ store, clock }) {
     const today = clock.today();
     const renderMode = mode;
     mode = null;
-    const { key: focusKey, quiet } = focusKeyForRender(renderMode);
+    const { key: focusKey, quiet, tapped } = focusKeyForRender(renderMode);
+    // A new day drops the struck rows and moves Upcoming todos into today, so a focus key may have nowhere to go back
+    // to; so may the key saved on leaving, on a return (the clock's day-change render runs first, so the return's
+    // render no longer sees the new day). Both fall back at the end of render.
+    const dayChanged = finishedDay !== null && finishedDay !== today;
+    const fallBack = dayChanged || renderMode === 'resume';
+    const focusIndex = checks().indexOf(document.activeElement);
 
     const parts = dateParts(today);
     dateEl.setAttribute('aria-label', longDate(today));
@@ -245,6 +259,13 @@ export function init({ store, clock }) {
     if (upcomingShown) list.append(upcoming(today));
 
     if (focusKey) restoreFocus(focusKey, quiet);
+    // Its row gone, without scrolling: from today's list, the nearest check-off where it was (the first one on a
+    // return, when nothing had focus to place it), else Upcoming, else +; from Upcoming (its todo may now be due
+    // today), the Upcoming summary first, never the row.
+    if (focusKey && !tapped && fallBack && document.activeElement === document.body) { // a tap's key: nothing had focus
+      const opts = { preventScroll: true };
+      if (focusKey.section !== 'upcoming' || !tryFocus(list.querySelector('.upcoming summary'), opts)) refocus(Math.max(focusIndex, 0), opts);
+    }
   }
 
   // Focus survives a redraw. A key says what had focus: the Upcoming summary, or a row
@@ -253,6 +274,7 @@ export function init({ store, clock }) {
   const rowKey = (btn) => ({ id: btn.closest('[data-id]').dataset.id, act: btn.dataset.act, section: sectionOf(btn) });
   function captureKey() {
     const node = document.activeElement;
+    if (node === addBtn) return { add: true }; // where leaving moves focus when no row or Upcoming is left
     if (!node || !list.contains(node)) return null;
     if (node.tagName === 'SUMMARY') return { summary: sectionOf(node) };
     return node.dataset.act && node.closest('[data-id]') ? rowKey(node) : null;
@@ -277,7 +299,7 @@ export function init({ store, clock }) {
     // A tap on a row other than the focused one wins: a click (or VoiceOver) may not move focus.
     const tap = renderMode === null && free && lastTap && performance.now() - lastTap.at < TAP_MS ? lastTap.key : null;
     if (!key && active === document.body && resuming && saved) return { key: saved, quiet: true };
-    if (tap && key?.id !== tap.id) return { key: tap, quiet: true };
+    if (tap && key?.id !== tap.id) return { key: tap, quiet: true, tapped: true };
     return { key, quiet: quietly };
   }
 
@@ -292,6 +314,10 @@ export function init({ store, clock }) {
   function restoreFocus(key, quiet) {
     const opts = quiet ? { preventScroll: true } : undefined;
     const q = (sel) => list.querySelector(sel);
+    if (key.add) {
+      if (document.activeElement !== addBtn) addBtn.focus(opts);
+      return;
+    }
     if (key.summary) {
       // The list is gone (a day change, a failed save): the first check button, else Upcoming, else +.
       if (!tryFocus(q(`.${key.summary} summary`), opts)) refocus(0, opts);
