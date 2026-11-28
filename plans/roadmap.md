@@ -2,10 +2,11 @@
 
 ## Next (2026-11-28, evening, orchestrator; not released)
 
-**Done this session (5a621d3, not released):**
+**Done this session (5a621d3 to ba33e21, not released):**
 - New-group field, Sam's option A from a review of the flow. A typed name that's already a group, in any case, uses that group; it used to block Save with "already exists". Return in the field closes the keyboard and leaves the sheet open; Save saves. Names cap at 40 characters, new and renamed, in the UI only (old backups stay valid). Long names wrap in headings and the delete confirm. An empty name marks the field invalid for VoiceOver.
 - Review nits fixed: focus on + survives a return with Upcoming off; task labels carry priority, the due line, and the repeat for VoiceOver; focus on a struck row moves to the nearest todo at a day change; no browser menu on an open row's strip; renaming a group in Options keeps focus and the keyboard, and a rejected name reverts; the title field ignores Safari's composition-ending Enter; the old plans note "Other" is ordinary.
-- Left: Ctrl+click on an open row's action on Windows or Linux (not worth the platform check); the Options keyboard reveal test (phone only).
+- Cold reviews (each found nothing Important but round 3): round 3 found focus lost on a return the next morning (the clock's day-change render runs before the return's); fixed in 856d2f7 for every return. Commits 5a621d3 to ba33e21.
+- Left: Ctrl+click on an open row's action on Windows or Linux (not worth the platform check); the Options keyboard reveal test (phone only). Pre-existing, from round 4: on a return across midnight with focus kept, the clock's render restores focus without `preventScroll`, so the list may scroll (unchecked on the phone). Groups with no `order` (old imports) sort by name, so renaming one can reorder the list and close the keyboard.
 
 **Sam checks on the phone after release:** Options fills the screen (Sam's note of 11-27 says it doesn't; it went full screen 11-25 in 0eede93; say where any gap is); new group: type an existing group's name in lower case and Save (it joins that group), Return in the name field (keyboard closes, sheet stays); renaming a group in Options and tapping the form bar's next arrow (keyboard stays up).
 
