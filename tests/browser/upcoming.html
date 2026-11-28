@@ -105,6 +105,28 @@ async function run() {
   check(upcoming()?.querySelector('.count')?.textContent === '2', 'Upcoming is not back with both todos');
   check(upcoming()?.querySelector('details')?.open === true, 'Upcoming lost its remembered open state');
   check(localStorage.getItem('planner:showUpcoming') === '1', 'turning it on was not stored');
+
+  // A new day while an Upcoming row has focus: its todo moves to today, and focus goes to the Upcoming summary,
+  // not lost. The frame's clock reads the frame's Date, shifted a day ahead, on a window focus event.
+  await adapter.commit([todo('e', 'Mail the form', addDays(today, 1))]);
+  await load();
+  const upRow = () => doc.querySelector('.upcoming .row[data-id="e"] .task');
+  if (!await until(() => upRow() && upcoming()?.querySelector('details')?.open, 'e in an open Upcoming')) return;
+  upRow().focus();
+  check(doc.activeElement === upRow(), 'test arrangement: the Upcoming row did not take focus');
+  const win = frame.contentWindow;
+  const RealDate = win.Date;
+  win.Date = class extends RealDate {
+    constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + 864e5); }
+    static now() { return RealDate.now() + 864e5; }
+  };
+  try {
+    win.dispatchEvent(new win.Event('focus'));
+    check(row('e'), 'test arrangement: e is not in today\'s list on the new day');
+    check(doc.activeElement === upcoming()?.querySelector('summary'), `after the day changed focus is on ${doc.activeElement?.tagName}, not the Upcoming summary`);
+  } finally {
+    win.Date = RealDate;
+  }
 }
 
 try {

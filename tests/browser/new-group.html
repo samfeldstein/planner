@@ -101,8 +101,8 @@ async function run() {
   const groups = (await adapter.load()).groups;
   if (groups.length !== 2) failures.push(`expected 2 groups, found ${groups.length}`);
 
-  // 3b. The name field is tolerant: an existing name in another case uses that group, Return keeps the sheet open
-  // (the handler ran: the key is cancelled and focus left the field), an empty name marks the field invalid until
+  // 3b. The name field is tolerant: an existing name in another case uses that group, Return is handled (the key is
+  // cancelled and focus leaves the field, so the sheet stays open), an empty name marks the field invalid until
   // the next reset, and names are capped at 40 characters.
   await until(() => !sheet.open, 'the sheet to close after Save with an existing group');
   check(nameEl.maxLength === 40 && nameEl.getAttribute('enterkeyhint') === 'done', 'the name field has no cap or done key');
@@ -151,6 +151,13 @@ async function run() {
   second.dispatchEvent(new win.Event('change', { bubbles: true }));
   await until(() => !doc.getElementById('groupsError').hidden, 'the duplicate name error');
   check(second.value === 'Family', `after a rejected rename the field reads "${second.value}", not "Family"`);
+  // A rename by Return (focus stays in the field): once saved, the field shows the trimmed name.
+  second.value = ' Kin ';
+  second.dispatchEvent(new win.Event('change', { bubbles: true }));
+  if (await until(async () => (await adapter.load()).groups.some((g) => g.name === 'Kin'), 'the Return rename saved')) {
+    await until(() => second.value === 'Kin', 'the focused field to show the trimmed name');
+    check(doc.activeElement === second && second.value === 'Kin', `the focused renamed field reads "${second.value}"`);
+  }
 }
 
 try {
