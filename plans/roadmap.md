@@ -1,6 +1,17 @@
 # Roadmap
 
-## Next (2026-11-28, session 1 of the day, orchestrator; released 2d835c9ad8 the same day)
+## Next (2026-11-28, evening, orchestrator; not released)
+
+**Done this session (5a621d3, not released):**
+- New-group field, Sam's option A from a review of the flow. A typed name that's already a group, in any case, uses that group; it used to block Save with "already exists". Return in the field closes the keyboard and leaves the sheet open; Save saves. Names cap at 40 characters, new and renamed, in the UI only (old backups stay valid). Long names wrap in headings and the delete confirm. An empty name marks the field invalid for VoiceOver.
+- Review nits fixed: focus on + survives a return with Upcoming off; task labels carry priority, the due line, and the repeat for VoiceOver; focus on a struck row moves to the nearest todo at a day change; no browser menu on an open row's strip; renaming a group in Options keeps focus and the keyboard, and a rejected name reverts; the title field ignores Safari's composition-ending Enter; the old plans note "Other" is ordinary.
+- Left: Ctrl+click on an open row's action on Windows or Linux (not worth the platform check); the Options keyboard reveal test (phone only).
+
+**Sam checks on the phone after release:** Options fills the screen (Sam's note of 11-27 says it doesn't; it went full screen 11-25 in 0eede93; say where any gap is); new group: type an existing group's name in lower case and Save (it joins that group), Return in the name field (keyboard closes, sheet stays); renaming a group in Options and tapping the form bar's next arrow (keyboard stays up).
+
+**New-group flow, still open from the review:** getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain if A isn't enough.
+
+## Earlier (2026-11-28, session 1 of the day, orchestrator; released 2d835c9ad8 the same day)
 
 **Done this session (released 2d835c9ad8):** five Apple Note fixes and the notification title (see To do, all marked done 2026-11-28): no pressed background on a touched todo; a group can be named "Other"; no underline under group names and no line above Upcoming (Sam's pick; Options keeps its section lines); an open action strip covers the priority square, and a tap on the square now reaches the todo; a struck overdue todo keeps its "Due …" line in grey; the morning notification's title is the count, with no body. New browser test `tests/browser/rows.html` (each check fails on the old code). Plan review, then cold reviews 2 (round 1: a weak test, fixed; round 2: clean, nits fixed), then a medium code review (one test nit fixed). npm test 195/195 in five timezones; `npm run test:browser` 6/6, headless.
 
@@ -8,12 +19,12 @@
 1. Released 2d835c9ad8 (Sam, 2026-11-28).
 2. Sam's phone checks after release: passed 2026-11-28 (no blue flash, no heading lines, strip covers the square, struck date kept in grey). Still owed: the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
 3. Done 2026-11-28 (side session, merged 226d9d6, released 65bd942e7e by Sam the same day): Options has a new List block, between Groups and Badge, with a Show Upcoming checkbox. It's on by default and remembered on the device (localStorage, not the backup). Off, Upcoming isn't drawn at all, so todos due later can't be seen or edited until their day. New browser test `tests/browser/upcoming.html`. Report: `plans/session-reports/2026-11-28-planner-upcoming.md`.
-   Follow-ups from its reviews (small, keyboard or VoiceOver only): with Upcoming off, leaving the app with focus on the last struck row moves focus to +, which isn't saved, so focus may be lost on return; `upcoming.html` doesn't cover that leave path. With Upcoming off, a todo saved for later gives no sign it was saved (by design; Sam may want one). Sam confirmed the switch is what he meant (2026-11-28).
+   Follow-ups from its reviews (small, keyboard or VoiceOver only): with Upcoming off, leaving the app with focus on the last struck row moves focus to +, which isn't saved, so focus may be lost on return (fixed 2026-11-28, 5a621d3). With Upcoming off, a todo saved for later gives no sign it was saved (by design; Sam may want one). Sam confirmed the switch is what he meant (2026-11-28).
 4. Sam's phone checks after that release: in Options, List, turn off Show Upcoming. Upcoming should leave the main list and stay gone after closing and reopening the app. Turn it back on: Upcoming returns, open or closed as before.
 
-**Waiting on Sam (not Claude's next):** what's wrong with the new-group flow (To do), and which popup still isn't full screen (To do; Options already is).
+**Waiting on Sam (not Claude's next):** Sam named Options as the popup that isn't full screen (see the newest Next's phone checks); the new-group flow got option A (see the newest Next).
 
-**Follow-ups from this session's reviews (small):** VoiceOver likely never hears a row's "Due …" line or ", top priority", since the task's aria-label replaces its content (pre-existing, unchecked); an older release would reject a backup holding a group named "Other" (matters only on a rollback); older plans (`data-extensibility.md`, `mobile-ux.md`) still call "Other" reserved.
+**Follow-ups from this session's reviews (small):** VoiceOver never heard a row's "Due …" line or ", top priority" (fixed 2026-11-28, 5a621d3); an older release would reject a backup holding a group named "Other" (matters only on a rollback); the older plans' "Other" note (fixed 2026-11-28).
 
 ## Earlier (2026-11-25, roadmap side session; released 05a718b2bf the same day)
 
@@ -21,7 +32,7 @@
 
 **Sam checks on the phone after release:** struck todos gone after leaving and coming back (passed, Sam, 2026-11-28); the header count; a pressed action darkens; in Options, tap a group name near the bottom with the keyboard up (it should sit above the form bar); whether tapping a todo row now flashes (the new touch listener may make iOS show `:active` on rows too; unchecked).
 
-**Follow-ups, not urgent (pre-existing):** renaming a group in Options redraws every name field, so moving to the next field (the form bar's arrow) loses focus and closes the keyboard; focus is lost if the day changes while a struck row has it. From the review (desktop only, small): Ctrl+click on an open row's action closes the row instead of running it on Windows or Linux; a right-click or long-press on an open row's strip can show the browser's menu in Safari or Firefox on a Mac (unchecked); the Options keyboard reveal has no test (phone check only).
+**Follow-ups, not urgent (pre-existing):** renaming a group in Options losing focus, and focus lost at a day change on a struck row (both fixed 2026-11-28, 5a621d3). From the review (desktop only, small): Ctrl+click on an open row's action closes the row instead of running it on Windows or Linux; the browser's menu on an open row's strip (fixed 2026-11-28; unchecked in Safari or Firefox); the Options keyboard reveal has no test (phone check only).
 
 ## Earlier (2026-11-25, swipe redesign session)
 
@@ -66,11 +77,11 @@ None.
 ## To do
 
 - [x] No blue background when touching an item (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the task's `:active` background (`--hairline`, light blue) is gone; the strip's pressed colour stays. Phone check after release.
-- [ ] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25).
+- [ ] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25). 2026-11-28: reviewed; option A (tolerant field) done in 5a621d3; the rest of the review is in the newest Next.
 - [x] A group can't be named "Other" (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the name was reserved for an old ungrouped heading that's no longer drawn. Older plans (`data-extensibility.md`, `mobile-ux.md`) still call it reserved. A group named Other that sorts last sits just above the ungrouped todos, which have no heading.
 - [x] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26). Done 2026-11-28 (not released): Options, List, Show Upcoming, on by default. Read as a switch; if Sam meant moving Upcoming into Options instead, that's a new task.
 - [x] Remove the lines from section headings (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the underline under group names (and Upcoming's day labels) and the line above Upcoming, Sam's pick; the Options section lines stay.
-- [ ] The options screen should take up the whole screen, the way the edit screen does; all popup screens should (Sam, Apple Note, 2026-11-27). Options (the header's three dots) went full screen on 2026-11-25, so this may mean another popup (unchecked).
+- [ ] The options screen should take up the whole screen, the way the edit screen does; all popup screens should (Sam, Apple Note, 2026-11-27). Options went full screen on 2026-11-25 (0eede93); Sam says it's Options he means (2026-11-28) and checks on the phone where the gap is.
 - [x] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the open strip paints over the square, and a tap on the square now reaches the todo (it did nothing before).
 - [x] The due or overdue date disappears when a todo is struck through, which shifts the layout (Sam, Apple Note, 2026-11-27). Done 2026-11-28: a struck overdue todo keeps its "Due …" line, in grey.
 
