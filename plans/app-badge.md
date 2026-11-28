@@ -29,7 +29,7 @@ Skips where unsupported; errors caught, so a badge failure never breaks the list
 
 ### 3. Service worker (stays classic, imports nothing)
 
-- `push` handler, all inside `event.waitUntil`, never rejecting: read the forecast from `badge-counts`, take today's entry (worker's local date, computed with the same formula as `todayLocal`, inlined since the worker can't import). Missing entry or read error → unknown. Set or clear the badge (try/catch; skipped when unknown). Close open notifications with tag `daily`, then `showNotification(title, { body, tag: 'daily', icon })`.
+- `push` handler, all inside `event.waitUntil`, never rejecting: read the forecast from `badge-counts`, take today's entry (worker's local date, computed with the same formula as `todayLocal`, inlined since the worker can't import). Missing entry or read error → unknown. Set or clear the badge (try/catch; skipped when unknown). Close open notifications with tag `daily`, then `showNotification(title, { tag: 'daily', icon })`.
 - `notificationclick`: close it, focus an open window or `clients.openWindow('./')`.
 - The notification text function is duplicated in `sw.js` (it can't import); a Node test checks both copies agree.
 
@@ -61,7 +61,7 @@ New "Badge" block in the More dialog (now Options):
 - With a subscription, `POST /subscribe` again at launch and on each return to the app (`visibilitychange` to visible) when 12 hours have passed since the last post or the time zone changed (in-memory timestamp; the app is usually resumed, not relaunched). The Worker skips the write if nothing changed.
 - The Worker URL is a constant in `badge.js`, set after the first deploy. The page's CSP (`src/index.html`, `default-src 'self'`) gains `connect-src 'self' <Worker origin>`; a build test checks the CSP names the URL in `badge.js`.
 
-Copy above, the notification text (2026-11-24: title "Planner", body "4 items due today", "1 item due today", "Nothing due today", or "Open Planner to see today"; asked for by Sam 2026-11-22), and the 7 am hour: approved by Sam, 2026-11-21.
+Copy above, the notification text (2026-11-28: the title alone, "4 items due today", "1 item due today", "Nothing due today", or "Open Planner to see today", with no body. iOS adds "from Planner" under every web app notification and nothing removes it (Progressier and PushAlert help pages; WebKit's Declarative Web Push post lists no such option), so a "Planner" title gave "Planner / from Planner / 9 items due today" (Sam's lock screen, 2026-11-28)), and the 7 am hour: approved by Sam, 2026-11-21.
 
 ### 6. Docs
 

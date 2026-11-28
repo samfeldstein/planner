@@ -74,7 +74,7 @@ test('rejected files (case 41)', () => {
 
   const other = base();
   other.groups[0].name = 'Other';
-  rejects(other, 'reserved group name');
+  assert.equal(parseBackup(JSON.stringify(other)).groups[0].name, 'Other', '"Other" is a fine group name');
 
   const night = base();
   night.groups[0].name = 'Night';

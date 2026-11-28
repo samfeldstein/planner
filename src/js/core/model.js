@@ -68,9 +68,6 @@ export const sortGroups = (groups) =>
   [...groups].sort((a, b) =>
     (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
-// "Other" can't be a group name.
-export const isReservedGroupName = (name) => name.trim().toLowerCase() === 'other';
-
 function validRecur(r) {
   if (r === null) return true;
   if (!r || typeof r !== 'object') return false;
@@ -107,7 +104,6 @@ export function validateTodo(t) {
 export function validateGroup(g) {
   if (typeof g.id !== 'string' || !g.id) return 'group has no id';
   if (typeof g.name !== 'string' || !g.name.trim()) return 'group has an empty name';
-  if (isReservedGroupName(g.name)) return `a group cannot be named "${g.name.trim()}"`;
   if (g.order !== undefined && !Number.isFinite(g.order)) return `group "${g.name}" has an invalid order`;
   return null;
 }

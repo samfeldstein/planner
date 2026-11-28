@@ -99,13 +99,16 @@ test('removing the repeat rule clears lastDone', async () => {
   assert.equal(store.todo(id).lastDone, null);
 });
 
-test('group names: unique case-insensitively, "Other" reserved', async () => {
+test('group names: unique case-insensitively; "Other" is allowed', async () => {
   const { store } = await makeEnv();
   await store.addGroup('Work');
   await assert.rejects(store.addGroup('work'));
-  await assert.rejects(store.addGroup(' Other '));
   const w = store.groups()[0];
-  await assert.rejects(store.renameGroup(w.id, 'other'));
+  await store.renameGroup(w.id, 'Other');
+  assert.equal(store.groups()[0].name, 'Other');
+  await assert.rejects(store.addGroup(' other ')); // still unique
+  await store.renameGroup(w.id, 'Work');
+  assert.equal((await store.addGroup(' Other ')).name, 'Other');
   assert.equal((await store.addGroup('Night')).name, 'Night'); // the parts of the day aren't reserved any more
   await assert.rejects(store.addGroup('  '));
   const g = await store.addGroup('Home');

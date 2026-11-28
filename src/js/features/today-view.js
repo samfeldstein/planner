@@ -131,7 +131,8 @@ export function init({ store, clock }) {
 
   function row(todo, today) {
     const isDone = finished.has(todo.id);
-    const overdue = !isDone && isOverdue(todo, today);
+    // A struck row keeps its due line (from the snapshot), greyed, so checking off doesn't change its height.
+    const overdue = isOverdue(todo, today);
     const li = el('li', `row${todo.priority ? ' top' : ''}${isDone ? ' done' : ''}`);
     li.dataset.id = todo.id;
 
@@ -144,7 +145,7 @@ export function init({ store, clock }) {
     if (todo.priority) task.append(el('span', 'vh', ', top priority'));
     if (overdue) {
       const repeat = todo.recur ? ` · ${recurSummary(todo.recur)}` : '';
-      task.append(el('span', 'meta overdue', `Due ${shortDate(effectiveDue(todo, today))}${repeat}`));
+      task.append(el('span', isDone ? 'meta' : 'meta overdue', `Due ${shortDate(effectiveDue(todo, today))}${repeat}`));
     } else if (todo.recur) {
       task.append(el('span', 'meta', recurSummary(todo.recur)));
     }

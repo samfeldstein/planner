@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CURRENT_FORMAT, isReservedGroupName, normalizeGroup, sortGroups, normalizeTodo, upgradeAll, upgradeGroup, upgradeTodo, validateGroup, validateTodo,
+  CURRENT_FORMAT, normalizeGroup, sortGroups, normalizeTodo, upgradeAll, upgradeGroup, upgradeTodo, validateGroup, validateTodo,
 } from '../src/js/core/model.js';
 
 const good = {
@@ -41,14 +41,10 @@ test('normalize strips unknown fields, trims, and fills defaults', () => {
   });
 });
 
-test('groups: "Other" is reserved, case-insensitively; the part names are not', () => {
-  assert.equal(isReservedGroupName(' oTHER '), true);
-  assert.match(validateGroup({ id: 'g', name: ' Other' }), /cannot be named/);
-  for (const name of ['Morning', ' afternoon', 'NIGHT ']) {
-    assert.equal(isReservedGroupName(name), false);
+test('groups: no name is reserved, "Other" and the part names included', () => {
+  for (const name of ['Other', ' oTHER ', 'Morning', ' afternoon', 'NIGHT ']) {
     assert.equal(validateGroup({ id: 'g', name }), null);
   }
-  assert.notEqual(validateGroup({ id: 'g', name: 'other' }), null);
   assert.notEqual(validateGroup({ id: 'g', name: '  ' }), null);
   assert.notEqual(validateGroup({ id: 'g', name: 'Home', order: 'x' }), null);
   assert.notEqual(validateGroup({ id: 'g', name: 'Home', order: null }), null);

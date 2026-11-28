@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Row drawing: the priority square and a struck row's due line</title>
+<pre id="out">running…</pre>
+<iframe id="app" style="width:400px;height:700px"></iframe>
+<script type="module">
+// The priority square sits under an open action strip and lets a tap through to the task; checking off an
+// overdue todo keeps its "Due …" line (greyed), so the row keeps its height. Transitions are off in the frame.
+import { createIdbAdapter } from '../../src/js/data/db.js';
+import { todayLocal } from '../../src/js/core/date.js';
+
+const failures = [];
+const check = (ok, what) => { if (!ok) failures.push(what); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) {
+    const v = await fn();
+    if (v) return v;
+    await wait(50);
+  }
+  failures.push(`timed out waiting for ${what}`);
+  return null;
+}
+
+async function run() {
+  await new Promise((res) => { const r = indexedDB.deleteDatabase('planner'); r.onsuccess = r.onerror = r.onblocked = res; });
+  localStorage.removeItem('planner:finished');
+  localStorage.removeItem('planner:upcomingOpen');
+
+  const stamp = new Date().toISOString();
+  const todo = (id, title, priority, due) => ({ store: 'todos', type: 'put', value: {
+    id, title, due, part: 'morning', groupId: null, priority, recur: null, lastDone: null, createdAt: stamp, updatedAt: stamp,
+  } });
+  const adapter = createIdbAdapter();
+  await adapter.commit([
+    todo('p', 'File the report', 1, '2020-01-15'), // overdue whatever today is
+    todo('q', 'Water plants', 0, todayLocal()),
+  ]);
+
+  const frame = document.getElementById('app');
+  frame.src = '../../src/index.html';
+  await new Promise((r) => { frame.onload = r; });
+  const win = frame.contentWindow;
+  win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
+  win.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
+  const doc = frame.contentDocument;
+  const style = doc.createElement('style');
+  style.textContent = '* { transition: none !important; }';
+  doc.head.append(style);
+
+  const row = (id) => doc.querySelector(`.today .row[data-id="${id}"]`);
+  if (!await until(() => row('p') && row('q'), 'the rows')) return;
+  check(row('p').classList.contains('top'), 'test setup: p is not drawn as top priority');
+
+  // The square's centre, in the frame's viewport.
+  const squareCentre = () => {
+    const r = row('p').getBoundingClientRect();
+    const s = win.getComputedStyle(row('p'), '::before');
+    return [r.left + parseFloat(s.left) + parseFloat(s.width) / 2, r.top + parseFloat(s.top) + parseFloat(s.height) / 2];
+  };
+
+  // Closed: a tap on the square reaches the task.
+  let hit = doc.elementFromPoint(...squareCentre());
+  check(hit?.closest('.task') && hit.closest('.row') === row('p'), `closed row: the square's centre hits ${hit?.className || hit?.tagName}, not the task`);
+
+  // Open: the strip covers the square.
+  row('p').classList.add('swiped');
+  await wait(50);
+  hit = doc.elementFromPoint(...squareCentre());
+  check(hit?.closest('.actions'), `open row: the square's centre hits ${hit?.className || hit?.tagName}, not the action strip`);
+  row('p').classList.remove('swiped');
+  await wait(50);
+
+  // Checking off an overdue todo keeps its due line and its height.
+  const meta = () => row('p').querySelector('.meta');
+  check(meta()?.classList.contains('overdue') && /^Due /.test(meta().textContent), 'test setup: p shows no overdue due line');
+  const before = row('p').getBoundingClientRect().height;
+  row('p').querySelector('.task').click();
+  if (!await until(() => row('p')?.classList.contains('done'), 'p struck')) return;
+  check(/^Due /.test(meta()?.textContent ?? ''), 'the struck row lost its due line');
+  check(!meta()?.classList.contains('overdue'), 'the struck row\'s due line is still red');
+  check(Math.abs(row('p').getBoundingClientRect().height - before) < 0.5, `the row's height changed on check-off (${before} to ${row('p').getBoundingClientRect().height})`);
+
+  // Undo once the check-off is saved (a one-off todo is deleted): back to a live overdue row, same height.
+  if (!await until(async () => !(await adapter.load()).todos.some((t) => t.id === 'p'), 'the check-off saved')) return;
+  row('p').querySelector('.task').click();
+  if (!await until(() => row('p') && !row('p').classList.contains('done'), 'p undone')) return;
+  check(meta()?.classList.contains('overdue'), 'after undo the due line is not red');
+  check(Math.abs(row('p').getBoundingClientRect().height - before) < 0.5, 'the row\'s height changed on undo');
+}
+
+try {
+  await run();
+} catch (err) {
+  failures.push(`threw: ${err?.name} ${err?.message}`);
+}
+window.__result = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS';
+document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
+</script>

@@ -17,13 +17,13 @@ export function forecast(todos, today, days = 31) {
   return counts;
 }
 
-// n may be null for "unknown" (no forecast for today). "Planner" is the title and the count the body
-// (Sam, 2026-11-22).
+// n may be null for "unknown" (no forecast for today). The count is the title, with no body: iOS adds
+// "from Planner" under it on every web app notification, so a "Planner" title only repeated the name.
 export function notificationText(n) {
-  const body = n === null || n === undefined ? 'Open Planner to see today'
+  const title = n === null || n === undefined ? 'Open Planner to see today'
     : n === 0 ? 'Nothing due today'
     : `${n} ${n === 1 ? 'item' : 'items'} due today`;
-  return { title: 'Planner', body };
+  return { title };
 }
 
 // A VAPID public key arrives as base64url; subscribe() wants bytes.

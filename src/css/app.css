@@ -243,6 +243,7 @@ button { cursor: pointer; }
   width: 11px;
   height: 11px;
   background: var(--accent);
+  pointer-events: none; /* a tap on the square lands on the task */
 }
 
 .row.done .title {
@@ -266,8 +267,6 @@ button { cursor: pointer; }
   -webkit-touch-callout: none;
 }
 
-.task:active { background: var(--hairline); }
-.row.dragging .task:active { background: none; }
 .task:focus-visible { outline-offset: -2px; }
 
 /* The row's actions, as tall as the task, side by side. */
@@ -279,6 +278,7 @@ button { cursor: pointer; }
   padding-left: env(safe-area-inset-left);
   background: var(--hairline);
   transform: translateX(-100%);
+  position: relative; /* paints over the priority square when open, not only while sliding */
 }
 
 .actions .action {
@@ -302,7 +302,7 @@ button { cursor: pointer; }
 }
 .actions .action:focus-visible { outline-offset: -2px; }
 
-/* The task moves only while sliding or open; the strip waits off the left edge. An open strip paints over the margin rule and the priority square. */
+/* The task moves only while sliding or open; the strip waits off the left edge. The strip paints over the margin rule and the priority square. */
 .task, .actions { transition: transform 160ms ease-out; }
 .row.dragging :is(.task, .actions) { transition: none; }
 .row.dragging .task { transform: translateX(var(--swipe, 0px)); }
