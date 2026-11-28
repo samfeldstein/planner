@@ -1,6 +1,19 @@
 # Roadmap
 
-## Next (2026-11-25, roadmap side session; released 05a718b2bf the same day)
+## Next (2026-11-28, session 1 of the day, orchestrator; committed, not released or pushed)
+
+**Done this session (not released):** five Apple Note fixes and the notification title (see To do, all marked done 2026-11-28): no pressed background on a touched todo; a group can be named "Other"; no underline under group names and no line above Upcoming (Sam's pick; Options keeps its section lines); an open action strip covers the priority square, and a tap on the square now reaches the todo; a struck overdue todo keeps its "Due …" line in grey; the morning notification's title is the count, with no body. New browser test `tests/browser/rows.html` (each check fails on the old code). Plan review, then cold reviews 2 (round 1: a weak test, fixed; round 2: clean, nits fixed), then a medium code review (one test nit fixed). npm test 195/195 in five timezones; `npm run test:browser` 6/6, headless.
+
+**Next, in order:**
+1. Sam releases: `npm run release` in the planner folder (tests, build, commit `docs/`, push). It's in the wrap-up push block.
+2. Sam's phone checks after release: a touched todo no longer flashes blue; group names have no underline and nothing above Upcoming; an open strip covers a priority todo's square; checking off an overdue todo keeps its date (grey); the next 7 a.m. notification reads "9 items due today" then "from Planner" (a notification with no body is unchecked on iOS). Still owed from 11-25: the header count, a pressed action darkens, the Options keyboard reveal.
+3. Claude, one session: hide Upcoming from the menu (To do, Sam's 11-26 note: a switch in Options, presumably; ask Sam only if the switch's wording or default needs it).
+
+**Waiting on Sam (not Claude's next):** what's wrong with the new-group flow (To do), and which popup still isn't full screen (To do; Options already is).
+
+**Follow-ups from this session's reviews (small):** VoiceOver likely never hears a row's "Due …" line or ", top priority", since the task's aria-label replaces its content (pre-existing, unchecked); an older release would reject a backup holding a group named "Other" (matters only on a rollback); older plans (`data-extensibility.md`, `mobile-ux.md`) still call "Other" reserved.
+
+## Earlier (2026-11-25, roadmap side session; released 05a718b2bf the same day)
 
 **Done (released 05a718b2bf):** the Completed section is gone (plan `plans/completed-removal.md`). Checked-off todos stay struck in the list, and tapping one undoes it, until the app is left or relaunched; then they leave the list. The header's done of total still counts every todo checked off today (Sam's pick, option A of three). Leaving with focus on a struck row moves focus to the nearest unstruck row, else Upcoming, else +. The four review leftovers are fixed: the strip's actions get a pressed colour (12% ink over the strip); right-click toggles a row (a second one closes it; also the menu key on a focused action); the Options screen keeps a focused field above the keyboard's form bar; the dev server names non-private addresses (`tools/lan.mjs`) instead of only blaming Wi-Fi. npm test 195/195 in five timezones; `npm run test:browser` 5/5 at 3458709 (headless, run by the orchestrator).
 
@@ -23,7 +36,6 @@
 - Swipe distance (Sam's call): a row stays open only when it's dragged past half its strip, so about 120px with three actions and 80px with two. The Options button needed 40px. Lower it if it feels stiff.
 - Known trade-off, kept on purpose: on an open row, a tap on its action strip (about two thirds of the row) runs that action.
 
-**Claude next:** the four small review leftovers were fixed in the roadmap session above.
 ## Running sessions
 
 None.
@@ -33,7 +45,7 @@ None.
 **Running the push Worker:** logs in the Cloudflare dashboard (Workers Logs, 3 days). The test token is in the gitignored `push/.test-token`; a test push is the curl in `push/README.md`. If Options shows "No morning notification came today", read the logs first.
 
 **Limits hit:**
-- Headless Chrome browser tests can't start in the sandbox. Sam runs `npm run test:browser` in his terminal (all four pass there, 2026-11-21). The Claude browser pane works as a fallback, but on 2026-11-25 (evening) swipe.html failed three edit-sheet focus checks there even at 196c1ba, so trust headless for those; earlier the same day all five passed there (click into the page so the keyboard blocks run), served by a temporary `planner-tests-temp` entry (python `http.server` on 8767 from the repo root) in the orchestrator `launch.json`.
+- Headless Chrome browser tests can't start in the sandbox (Chrome exits with code 21). On 2026-11-28 they ran from Claude's Bash with the sandbox off, after approval, all six passing. Before that, Sam ran `npm run test:browser` in his terminal (all four pass there, 2026-11-21). The Claude browser pane works as a fallback, but on 2026-11-25 (evening) swipe.html failed three edit-sheet focus checks there even at 196c1ba, so trust headless for those; earlier the same day all five passed there (click into the page so the keyboard blocks run), served by a temporary `planner-tests-temp` entry (python `http.server` on 8767 from the repo root) in the orchestrator `launch.json`.
 - The tracker isn't readable from a worktree session. `.claude/launch.json` is gitignored; its `planner-built` entry points at an old scratchpad.
 
 ## Done earlier

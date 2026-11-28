@@ -54,8 +54,9 @@ async function run() {
   check(row('p').classList.contains('top'), 'test setup: p is not drawn as top priority');
 
   // No pressed background on a todo (iOS showed it as a blue flash).
-  const pressed = [...doc.styleSheets].flatMap((sh) => [...sh.cssRules])
-    .filter((r) => /\.task:active/.test(r.selectorText ?? '') && r.style.background + r.style.backgroundColor !== '' && !/dragging/.test(r.selectorText));
+  const allRules = (rules) => [...rules].flatMap((r) => [r, ...(r.cssRules ? allRules(r.cssRules) : [])]);
+  const pressed = allRules([...doc.styleSheets].flatMap((sh) => [...sh.cssRules]))
+    .filter((r) => /\.task:active/.test(r.selectorText ?? '') && r.style.background + r.style.backgroundColor !== '' && !/\.row\.dragging\s/.test(r.selectorText));
   check(!pressed.length, `a todo still has a pressed background: ${pressed.map((r) => r.selectorText).join(', ')}`);
 
   // No line under a group name, and none above Upcoming.
