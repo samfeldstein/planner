@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CURRENT_FORMAT, normalizeGroup, sortGroups, normalizeTodo, upgradeAll, upgradeGroup, upgradeTodo, validateGroup, validateTodo,
+  CURRENT_FORMAT, findGroupByName, normalizeGroup, sortGroups, normalizeTodo, upgradeAll, upgradeGroup, upgradeTodo, validateGroup, validateTodo,
 } from '../src/js/core/model.js';
 
 const good = {
@@ -90,4 +90,13 @@ test('upgradeAll at the current format changes nothing', () => {
   const groups = [{ id: 'w', name: 'Work' }];
   const out = upgradeAll({ todos: [good], groups }, CURRENT_FORMAT);
   assert.deepEqual(out, { todos: [good], groups });
+});
+
+test('findGroupByName ignores case and spaces around the name', () => {
+  const groups = [{ id: 'g1', name: 'Work' }, { id: 'g2', name: ' Home ' }];
+  assert.equal(findGroupByName(groups, 'work')?.id, 'g1');
+  assert.equal(findGroupByName(groups, '  WORK  ')?.id, 'g1');
+  assert.equal(findGroupByName(groups, 'home')?.id, 'g2');
+  assert.equal(findGroupByName(groups, 'Errands'), undefined);
+  assert.equal(findGroupByName([], 'Work'), undefined);
 });

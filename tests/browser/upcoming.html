@@ -78,6 +78,28 @@ async function run() {
   await until(() => doc.activeElement === doc.getElementById('addBtn'), 'focus on +');
   check(doc.querySelector('#list .today .empty'), 'no empty message once the list is empty');
 
+  // Leaving with focus on the only (struck) row moves focus to +; a return after iOS cleared focus puts it back there.
+  await adapter.commit([todo('c', 'Post the letter', today)]);
+  await load();
+  if (!await until(() => row('c'), 'c after reload')) return;
+  row('c').querySelector('.task').focus();
+  row('c').querySelector('.task').click();
+  if (!await until(() => row('c')?.classList.contains('done'), 'c struck')) return;
+  row('c').querySelector('.task').focus();
+  {
+    const win = frame.contentWindow;
+    const set = (state) => {
+      Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
+      doc.dispatchEvent(new win.Event('visibilitychange'));
+    };
+    set('hidden');
+    check(doc.activeElement === doc.getElementById('addBtn'), 'leaving from the struck row did not move focus to +');
+    doc.activeElement.blur(); // iOS may clear focus while the app is in the background
+    set('visible');
+    delete doc.visibilityState;
+    check(doc.activeElement === doc.getElementById('addBtn'), `after a return focus is on ${doc.activeElement?.id || doc.activeElement?.tagName}, not +`);
+  }
+
   // Back on: Upcoming returns with both todos, open as it was left.
   box().click();
   check(upcoming()?.querySelector('.count')?.textContent === '2', 'Upcoming is not back with both todos');

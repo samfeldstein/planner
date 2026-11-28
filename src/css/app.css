@@ -167,6 +167,7 @@ button { cursor: pointer; }
   padding-bottom: 3px; /* the gap the underline and its padding left */
   font: 400 1.05rem/1.3 var(--hand);
   letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
   color: var(--ink-2);
 }
 
@@ -415,7 +416,7 @@ dialog.screen .sheet-body {
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn-row .primary, .btn-row .action { flex: 1; }
 
-.confirm-title { font: 400 1.3rem/1.25 var(--hand); }
+.confirm-title { font: 400 1.3rem/1.25 var(--hand); overflow-wrap: anywhere; }
 .primary.danger { background: var(--overdue); border-color: var(--overdue); color: #fff; }
 
 /* Header options button */

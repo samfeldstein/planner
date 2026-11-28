@@ -14,9 +14,29 @@ export function init({ store }) {
     errorEl.hidden = !text;
   };
 
+  const label = (act, name) => (act === 'delete' ? `Delete group ${name}` : `Move ${act} ${name}`);
+
+  // Same groups in the same order (a rename): update the rows in place, so the field with focus, and the keyboard,
+  // stay put (the form bar's next arrow fires change on the field it leaves). A focused field keeps what is typed.
+  function update(groups) {
+    const rows = [...list.children];
+    if (rows.length !== groups.length || rows.some((li, i) => li.dataset.id !== groups[i].id)) return false;
+    groups.forEach((g, i) => {
+      const li = rows[i];
+      const input = li.querySelector('input');
+      if (input !== document.activeElement) input.value = g.name;
+      input.setAttribute('aria-label', `Group name: ${g.name}`);
+      for (const b of li.querySelectorAll('button')) b.setAttribute('aria-label', label(b.dataset.act, g.name));
+      li.querySelector('[data-act="up"]').disabled = i === 0;
+      li.querySelector('[data-act="down"]').disabled = i === groups.length - 1;
+    });
+    return true;
+  }
+
   function render() {
     const groups = sortGroups(store.groups());
     empty.hidden = groups.length > 0;
+    if (update(groups)) return;
     list.replaceChildren();
     groups.forEach((g, i) => {
       const li = document.createElement('li');
@@ -27,6 +47,7 @@ export function init({ store }) {
       input.value = g.name;
       input.setAttribute('aria-label', `Group name: ${g.name}`);
       input.autocomplete = 'off';
+      input.maxLength = 40;
 
       const button = (act, text, className = 'text-btn') => {
         const b = document.createElement('button');
@@ -34,7 +55,7 @@ export function init({ store }) {
         b.className = className;
         b.dataset.act = act;
         b.textContent = text;
-        b.setAttribute('aria-label', `${text === 'Delete' ? 'Delete group' : `Move ${text.toLowerCase()}`} ${g.name}`);
+        b.setAttribute('aria-label', label(act, g.name));
         return b;
       };
       const up = button('up', 'Up');
@@ -51,10 +72,14 @@ export function init({ store }) {
     const input = e.target.closest('input');
     if (!input) return;
     showError('');
+    const id = input.closest('li').dataset.id;
     try {
-      await store.renameGroup(input.closest('li').dataset.id, input.value);
+      await store.renameGroup(id, input.value);
     } catch (err) {
       showError(err.message);
+      // Back to the saved name, even with focus still in the field (Return fires change without leaving it).
+      const saved = store.groups().find((g) => g.id === id);
+      if (saved) input.value = saved.name;
       render();
     }
   });

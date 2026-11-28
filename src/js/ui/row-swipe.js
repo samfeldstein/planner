@@ -121,11 +121,14 @@ export function init({ list }) {
     // The menu key with focus on an open row's action: close the row, moving focus to its task, since focus on an
     // action holds the row open. (A right-click on the strip already closed it at pointerdown; a long-press there
     // is left alone, so the strip doesn't slide away under the finger.)
+    // Otherwise, on the strip: the browser's menu never shows there either.
     const onAction = e.target.closest('.actions')?.closest('.row');
-    if (onAction && swipeable(onAction) && onAction.contains(document.activeElement)) {
+    if (onAction && swipeable(onAction)) {
       e.preventDefault();
-      onAction.classList.remove('swiped');
-      onAction.querySelector('.task').focus({ preventScroll: true });
+      if (onAction.contains(document.activeElement)) {
+        onAction.classList.remove('swiped');
+        onAction.querySelector('.task').focus({ preventScroll: true });
+      }
       return;
     }
     if (!li) return;

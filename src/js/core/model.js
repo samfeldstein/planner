@@ -63,6 +63,12 @@ export function normalizeTodo(rec) {
 
 export const normalizeGroup = (rec) => pick(rec, GROUP_KEYS);
 
+// The group with this name, ignoring case and spaces around it (names are unique that way), or undefined.
+export const findGroupByName = (groups, name) => {
+  const key = name.trim().toLowerCase();
+  return [...groups].find((g) => g.name.trim().toLowerCase() === key);
+};
+
 // Groups in the order the user arranged them; groups without an order, then ties, go A to Z.
 export const sortGroups = (groups) =>
   [...groups].sort((a, b) =>

@@ -243,6 +243,19 @@ async function run() {
   }
   check(!row('c').classList.contains('swiped'), 'a long-press (contextmenu after the lift) reopened the row it closed');
   await wait(600); // past the swallow of the long-press's click
+  // The browser's menu never shows on an open row's strip either: a contextmenu there with no focus is prevented and
+  // leaves the row as it is; a real right-click there closes the row at the press, and the menu stays hidden.
+  realRightClick(task('c'));
+  check(row('c').classList.contains('swiped'), 'test arrangement: right-click did not open c');
+  {
+    const ev = new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    action('c', 'tomorrow').dispatchEvent(ev);
+    check(ev.defaultPrevented, 'contextmenu on an open row\'s strip showed the browser menu');
+    check(row('c').classList.contains('swiped'), 'contextmenu on the strip with no focus changed the row');
+  }
+  check(realRightClick(action('c', 'tomorrow')), 'a right-click on the strip showed the browser menu');
+  check(!row('c').classList.contains('swiped'), 'a right-click on the strip left the row open');
+  await wait(600);
   // The menu key with focus on an action of a focus-opened row closes it and moves focus to the todo.
   if (doc.hasFocus()) {
     action('c', 'tomorrow').focus({ focusVisible: true });

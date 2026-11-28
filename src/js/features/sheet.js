@@ -3,7 +3,7 @@
 // Nothing is focused on open unless the opener asks (the + button, so the keyboard comes up).
 
 import { addDays, weekday } from '../core/date.js';
-import { sortGroups } from '../core/model.js';
+import { findGroupByName, sortGroups } from '../core/model.js';
 import { editPatch, presetRule, repeatChoice } from '../core/edit.js';
 import { WEEK_ORDER, shortDate, weekdayName } from '../ui/format.js';
 
@@ -92,9 +92,16 @@ export function init({ store, clock }) {
     newGroupEl.hidden = groupEl.value !== NEW_GROUP;
   }
 
-  function showError(text) {
+  // Every error reset also clears the group name field's invalid mark (set only for "Name the group.").
+  function showError(text, field = null) {
     errorEl.textContent = text;
     errorEl.hidden = !text;
+    newGroupEl.removeAttribute('aria-invalid');
+    newGroupEl.removeAttribute('aria-describedby');
+    if (field) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', errorEl.id);
+    }
   }
 
   function setDate(value) {
@@ -149,8 +156,10 @@ export function init({ store, clock }) {
     try {
       let groupId = groupEl.value || null;
       if (groupEl.value === NEW_GROUP) {
-        if (!newGroupEl.value.trim()) { showError('Name the group.'); newGroupEl.focus(); return; }
-        groupId = (await store.addGroup(newGroupEl.value)).id;
+        if (!newGroupEl.value.trim()) { showError('Name the group.', newGroupEl); newGroupEl.focus(); return; }
+        // A name that's already a group (any case) means that group. A retry after a failed save lands here too,
+        // reusing the group the first try made.
+        groupId = (findGroupByName(store.groups(), newGroupEl.value) ?? await store.addGroup(newGroupEl.value)).id;
       }
       const due = dueValue();
       const recur = chosenRecur();
@@ -230,9 +239,18 @@ export function init({ store, clock }) {
   });
 
   titleEl.addEventListener('input', () => showError(''));
-  // The div has no implicit submit, so Return does it.
+  // The div has no implicit submit, so Return does it (not Safari's Enter that ends a composition, keyCode 229).
   titleEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); form.requestSubmit(); }
+  });
+
+  newGroupEl.addEventListener('input', () => showError(''));
+  // Return closes the keyboard and leaves the sheet open, so the date and the rest can still be set; Save saves.
+  // Focus goes to the sheet itself, not the body, so a keyboard or VoiceOver user keeps their place.
+  newGroupEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    sheet.focus({ preventScroll: true });
   });
 
   groupEl.addEventListener('change', () => {

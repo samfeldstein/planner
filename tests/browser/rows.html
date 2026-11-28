@@ -36,6 +36,7 @@ async function run() {
   await adapter.commit([
     todo('p', 'File the report', 1, '2020-01-15'), // overdue whatever today is
     todo('q', 'Water plants', 0, todayLocal(), 'g1'),
+    { ...todo('r', 'Pay rent', 0, '2020-01-15'), value: { ...todo('r', 'Pay rent', 0, '2020-01-15').value, recur: { freq: 'weekly', weekdays: [1, 2, 3, 4, 5] } } },
     { store: 'groups', type: 'put', value: { id: 'g1', name: 'Home', order: 1, createdAt: stamp } },
   ]);
 
@@ -53,6 +54,13 @@ async function run() {
   const row = (id) => doc.querySelector(`.today .row[data-id="${id}"]`);
   if (!await until(() => row('p') && row('q'), 'the rows')) return;
   check(row('p').classList.contains('top'), 'test setup: p is not drawn as top priority');
+
+  // A task's label replaces its content for screen readers, so it carries the priority, the due line, and the
+  // repeat, with commas for the visible middle dot.
+  const label = (id) => row(id)?.querySelector('.task').getAttribute('aria-label') ?? '';
+  check(/^Complete: File the report, top priority, Due [^·]+$/.test(label('p')), `priority overdue label: "${label('p')}"`);
+  check(/^Complete: Pay rent, Due [^·]+, Weekdays$/.test(label('r')), `repeating overdue label: "${label('r')}"`);
+  check(label('q') === 'Complete: Water plants', `plain label: "${label('q')}"`);
 
   // No pressed background on a todo (iOS showed it as a blue flash).
   const allRules = (rules) => [...rules].flatMap((r) => [r, ...(r.cssRules ? allRules(r.cssRules) : [])]);
@@ -99,6 +107,7 @@ async function run() {
   row('p').querySelector('.task').click();
   if (!await until(() => row('p')?.classList.contains('done'), 'p struck')) return;
   check(/^Due /.test(meta()?.textContent ?? ''), 'the struck row lost its due line');
+  check(/^Undo complete: File the report, top priority, Due /.test(label('p')), `struck label: "${label('p')}"`);
   check(!meta()?.classList.contains('overdue'), 'the struck row\'s due line is still red');
   check(Math.abs(row('p').getBoundingClientRect().height - before) < 0.5, `the row's height changed on check-off (${before} to ${row('p').getBoundingClientRect().height})`);
 
@@ -108,6 +117,27 @@ async function run() {
   if (!await until(() => row('p') && !row('p').classList.contains('done'), 'p undone')) return;
   check(meta()?.classList.contains('overdue'), 'after undo the due line is not red');
   check(Math.abs(row('p').getBoundingClientRect().height - before) < 0.5, 'the row\'s height changed on undo');
+
+  // A new day while a struck row has focus: the row goes with the day, and focus moves to the nearest check-off
+  // instead of being lost. The frame's clock reads the frame's Date, shifted a day ahead, on a window focus event.
+  row('q').querySelector('.task').click();
+  if (!await until(() => row('q')?.classList.contains('done'), 'q struck')) return;
+  if (!await until(async () => !(await adapter.load()).todos.some((t) => t.id === 'q'), 'q saved')) return;
+  row('q').querySelector('.task').focus();
+  check(doc.activeElement === row('q').querySelector('.task'), 'test arrangement: the struck row did not take focus');
+  const RealDate = win.Date;
+  win.Date = class extends RealDate {
+    constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + 864e5); }
+    static now() { return RealDate.now() + 864e5; }
+  };
+  try {
+    win.dispatchEvent(new win.Event('focus'));
+    check(!row('q'), 'test arrangement: the struck row is still drawn on the new day');
+    const at = doc.activeElement;
+    check(at?.matches?.('.today .task'), `after the day changed focus is on ${at?.className || at?.tagName}, not a todo`);
+  } finally {
+    win.Date = RealDate;
+  }
 }
 
 try {
