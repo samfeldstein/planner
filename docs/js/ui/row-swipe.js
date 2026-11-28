@@ -145,6 +145,6 @@ export function init({ list }) {
     e.stopPropagation();
   }, true);
 
-  // iOS Safari applies :active (the strip's and the tasks' pressed colour) only with a touch listener in the way (unchecked).
+  // iOS Safari applies :active (the strip's pressed colour) only with a touch listener in the way (unchecked).
   list.addEventListener('touchstart', () => {}, { passive: true });
 }

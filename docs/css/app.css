@@ -134,7 +134,7 @@ button { cursor: pointer; }
 #app[hidden] { display: none; }
 
 #list { flex: 1 0 auto; display: flex; flex-direction: column; }
-/* Today's list takes the spare height, so the ruled line and what's below it sit at the bottom. */
+/* Today's list takes the spare height, so Upcoming sits at the bottom. */
 #list > .today { flex-grow: 1; }
 
 .head {
@@ -160,25 +160,23 @@ button { cursor: pointer; }
 
 /* Today list */
 
-/* A group label (today's groups, Upcoming's days): small, letter-spaced, with a ruled underline.
+/* A group label (today's groups, Upcoming's days): small and letter-spaced, with no underline.
    Both are h2s: the Upcoming summary isn't a heading. */
 #list h2 {
   margin: 20px var(--gutter) 0 var(--text-x);
-  padding-bottom: 2px;
+  padding-bottom: 3px; /* the gap the underline and its padding left */
   font: 400 1.05rem/1.3 var(--hand);
   letter-spacing: 0.08em;
   color: var(--ink-2);
-  border-bottom: 1px solid var(--hairline);
 }
 
 /* Ungrouped todos come after the groups; a gap keeps them out of the last group. */
 #list .group + ul { margin-top: 14px; }
 
-/* A ruled line between sections, full bleed like the page's own lines, centred in the gap. */
+/* Space between sections, with no line. */
 #list > section + section {
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--hairline);
 }
 
 /* Upcoming: below the list, collapsed by default. Same size as the Options screen's headings. */
@@ -243,6 +241,7 @@ button { cursor: pointer; }
   width: 11px;
   height: 11px;
   background: var(--accent);
+  pointer-events: none; /* a tap on the square lands on the task */
 }
 
 .row.done .title {
@@ -266,8 +265,6 @@ button { cursor: pointer; }
   -webkit-touch-callout: none;
 }
 
-.task:active { background: var(--hairline); }
-.row.dragging .task:active { background: none; }
 .task:focus-visible { outline-offset: -2px; }
 
 /* The row's actions, as tall as the task, side by side. */
@@ -279,6 +276,7 @@ button { cursor: pointer; }
   padding-left: env(safe-area-inset-left);
   background: var(--hairline);
   transform: translateX(-100%);
+  position: relative; /* paints over the priority square when open, not only while sliding */
 }
 
 .actions .action {
@@ -302,7 +300,7 @@ button { cursor: pointer; }
 }
 .actions .action:focus-visible { outline-offset: -2px; }
 
-/* The task moves only while sliding or open; the strip waits off the left edge. An open strip paints over the margin rule and the priority square. */
+/* The task moves only while sliding or open; the strip waits off the left edge. The strip paints over the margin rule and the priority square. */
 .task, .actions { transition: transform 160ms ease-out; }
 .row.dragging :is(.task, .actions) { transition: none; }
 .row.dragging .task { transform: translateX(var(--swipe, 0px)); }
@@ -405,7 +403,7 @@ dialog.screen .sheet-body {
 
 .block { display: grid; gap: 8px; padding-top: 8px; }
 .block[hidden] { display: none; }
-/* Section headings match Upcoming on the main list: same size, a hairline above each section. */
+/* Section headings match Upcoming on the main list: same size; here a hairline sits above each section. */
 .block h3 { margin: 0; font: 400 1.5rem/1.3 var(--hand); letter-spacing: 0.04em; color: var(--ink-2); }
 /* On the heading, not the section: the sheet's sections are display: contents (.sheet-body > section). */
 .block + .block > h3 { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--hairline); }
