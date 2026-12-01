@@ -90,6 +90,7 @@ None.
 - [x] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26). Done 2026-11-28 (not released): Options, List, Show Upcoming, on by default. Read as a switch; if Sam meant moving Upcoming into Options instead, that's a new task.
 - [x] Remove the lines from section headings (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the underline under group names (and Upcoming's day labels) and the line above Upcoming, Sam's pick; the Options section lines stay.
 - [ ] The options screen should take up the whole screen, the way the edit screen does; all popup screens should (Sam, Apple Note, 2026-11-27). Options went full screen on 2026-11-25 (0eede93); Sam says it's Options he means (2026-11-28). The gap (Sam, Apple Note, 2026-11-28): on the to-do list the background color reaches the top of the screen, but in Options it stops below the iPhone status-bar icons.
+- [ ] The top strip's upper edge is still see-through: content scrolled up shows through it blurred, with a bar across it. Make the whole strip solid, and the same on every screen (Sam, Apple Note, 2026-11-30).
 - [x] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the open strip paints over the square, and a tap on the square now reaches the todo (it did nothing before).
 - [x] The due or overdue date disappears when a todo is struck through, which shifts the layout (Sam, Apple Note, 2026-11-27). Done 2026-11-28: a struck overdue todo keeps its "Due …" line, in grey.
 
