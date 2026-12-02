@@ -93,6 +93,7 @@ None.
 - [ ] The top strip's upper edge is still see-through: content scrolled up shows through it blurred, with a bar across it. Make the whole strip solid, and the same on every screen (Sam, Apple Note, 2026-11-30).
 - [x] The swipe options on a top-priority todo show behind its blue square; they should cover it (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the open strip paints over the square, and a tap on the square now reaches the todo (it did nothing before).
 - [x] The due or overdue date disappears when a todo is struck through, which shifts the layout (Sam, Apple Note, 2026-11-27). Done 2026-11-28: a struck overdue todo keeps its "Due …" line, in grey.
+- [ ] A "This weekend" date shortcut next to Today and Tomorrow (Sam, Apple Note, 2026-12-01).
 
 - [x] Remove the Completed section (Sam, Apple Note, 2026-11-23; decided 2026-11-25; done 2026-11-25, see Next). Why: struck-off todos stay in the list until the app is left, which gives enough time to undo one checked off by accident. No recorded reason for adding it was found (roadmap and commits of 2026-11-13 say what it does, not why). Put-away todos then just leave the list; the header's done of total still counts them (Sam's pick).
 - [x] Remove the add-a-task field (Sam, Apple Note, 2026-11-23); the + button is enough. Done 2026-11-24 (6572649): the + handler lives in `sheet.js`; with no rows left, focus goes to the Upcoming summary, then +.
