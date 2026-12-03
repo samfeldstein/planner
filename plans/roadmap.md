@@ -1,6 +1,6 @@
 # Roadmap
 
-## Next (2026-12-02, side session planner-fixes; not released)
+## Next (2026-12-02, side session planner-fixes; merged bb5eebf, released f7ae76192e the same day)
 
 **Done this session (a84c910 to 8772d12, branch `claude/planner-fixes-2b607d`):**
 - Groups without an order (old imports), or sharing one, are numbered 1..n in the order shown, on launch and on import, and saved, so a rename in Options can't move a group and close the keyboard. If that launch write fails, the session keeps the old order and the next launch tries again. Group actions (add, move, rename, delete) now run one at a time, which also fixes an older race: a rename right before an Up or Down tap could be saved over with the old name.
@@ -11,7 +11,7 @@
 - Plan review 1 (nothing Important; its simpler shape for the fallback index taken), cold reviews 4 (rounds 1 to 3 each found one Important bug in the group-order writes, all after a failed launch write: a partial save that scrambled the order, a race with a rename, a new group going to the top; a design review after round 2 replaced the fix with a simpler design; round 4 clean), docs check 1, then a medium code review (nothing Important). npm test 212/212 in five timezones; all 8 browser pages pass in the Claude browser pane (swipe.html skips its keyboard checks there); `npm run test:browser` 8/8 headless (run by the orchestrator, 2026-12-02).
 
 **Next, in order:**
-1. Merge `claude/planner-fixes-2b607d` into main, then release (Sam).
+1. Merged bb5eebf and released f7ae76192e (orchestrator, 2026-12-02, at Sam's word).
 2. Sam's phone check after release: open Options; the band behind the status-bar icons is the page colour, like the list. Also open Edit: if it shows a grey band there, the same fix fits the edit sheet (Edit keeps the dim backdrop for now; unchecked).
 
 **Follow-ups, small (pre-existing, from the reviews; not reachable in the UI as far as checked):** `deleteGroup` copies its todos before its commit, so a todo action on one of them landing just before is saved over; `replaceAll` (import) isn't in the group queue, so a group action still saving when an import lands puts its old group back. After a failed launch write, a rename in Options still jumps for that session (on purpose: memory must match the database). Old plan `plans/mobile-ux.md` says the sheet lists groups A to Z; it's the saved order.
