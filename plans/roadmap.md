@@ -9,11 +9,12 @@
 
 **Next, in order:**
 1. Released 8c29c23e85 (Sam, 2026-11-28).
-2. Sam's phone checks after release 65bd942e7e (still owed): in Options, List, turn Show Upcoming off; Upcoming stays gone after closing and reopening; on again, it returns as before. The 7 a.m. notification on 2026-11-29 reads "9 items due today", then "from Planner".
+Phone checks (Sam, 2026-12-02): the new-group and rename checks in item 3 passed. Sam skips the rest (items 2 and 3) and will notice problems as he uses the app; no longer owed.
+2. Sam's phone checks after release 65bd942e7e (skipped, see above): in Options, List, turn Show Upcoming off; Upcoming stays gone after closing and reopening; on again, it returns as before. The 7 a.m. notification on 2026-11-29 reads "9 items due today", then "from Planner".
 3. Sam's phone checks after this release: Options fills the screen (Sam's 11-27 note says it doesn't; it went full screen 11-25 in 0eede93; the gap, 11-28: Options' background stops below the status-bar icons, where the to-do list's reaches the top); new group: type an existing group's name in lower case and Save (it joins that group); Return in the name field (keyboard closes, sheet stays); rename a group in Options and tap the form bar's next arrow (keyboard stays up).
 4. Claude's next batch (one session, `groups.js`, `today-view.js`, `model.js`): give groups without an `order` one on load, so renaming one can't reorder the list and close the keyboard; at a day change, focus on a row's action falls back to that row's neighbour, not the top; on a return across midnight with focus kept, the clock's render restores focus without scrolling (pre-existing; unchecked on the phone).
 
-**Waiting on Sam:** the phone checks above; whether option A is enough for the new-group flow. Still open from the review: getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain.
+**Waiting on Sam:** whether option A is enough for the new-group flow. Still open from the review: getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain.
 
 **Left on purpose:** Ctrl+click on an open row's action on Windows or Linux (not worth a platform check); the Options keyboard reveal test (phone only); a cancelled long-press on the strip may send a click on Android Chrome (unchecked; iOS is the target).
 
