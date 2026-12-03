@@ -283,3 +283,66 @@ test('an import with groups without an order stores them numbered', async () => 
   assert.deepEqual(orders, { g2: 1, g1: 2 });
   assert.deepEqual(store.groups().map((g) => g.order).sort(), [1, 2]);
 });
+
+// Groups without an order, and a launch whose write of the new orders fails. Returns the reopened store.
+async function unsavedOrders() {
+  const env = await makeEnv();
+  await env.adapter.commit([
+    { store: 'groups', type: 'put', value: { id: 'a', name: 'Alpha', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'b', name: 'Beta', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'c', name: 'Gamma', createdAt: 'x' } },
+  ]);
+  env.adapter.failNext();
+  const error = console.error;
+  console.error = () => {};
+  try {
+    await env.reopen();
+  } finally {
+    console.error = error;
+  }
+  return env;
+}
+const shown = (groups) => sortGroups(groups).map((g) => g.name);
+
+test('after a failed launch write, the next group write saves every order', async (t) => {
+  for (const [what, act, expect] of [
+    ['move', (s) => s.moveGroup('c', -1), ['Alpha', 'Gamma', 'Beta']],
+    ['rename', (s) => s.renameGroup('c', 'Aardvark'), ['Alpha', 'Beta', 'Aardvark']],
+    ['add', (s) => s.addGroup('Delta'), ['Alpha', 'Beta', 'Gamma', 'Delta']],
+    ['delete', (s) => s.deleteGroup('a'), ['Beta', 'Gamma']],
+  ]) {
+    await t.test(what, async () => {
+      const env = await unsavedOrders();
+      await act(env.store);
+      assert.deepEqual(shown(env.store.groups()), expect);
+      const saved = (await env.adapter.load()).groups;
+      assert.ok(saved.every((g) => Number.isFinite(g.order)), `${what} left a group without an order`);
+      assert.deepEqual(shown((await env.reopen()).groups()), expect);
+    });
+  }
+});
+
+test('orders stay owed after a failed group write, and are paid once', async () => {
+  const env = await unsavedOrders();
+  env.adapter.failNext();
+  await assert.rejects(env.store.renameGroup('c', 'Aardvark'));
+  await env.store.renameGroup('b', 'Bravo'); // carries every order
+  assert.ok((await env.adapter.load()).groups.every((g) => Number.isFinite(g.order)));
+  // Paid: the next write is only its own record.
+  const commit = env.adapter.commit;
+  const seen = [];
+  env.adapter.commit = (ops) => { seen.push(ops.length); return commit(ops); };
+  await env.store.renameGroup('a', 'Able');
+  assert.deepEqual(seen, [1]);
+  assert.deepEqual(shown((await env.reopen()).groups()), ['Able', 'Bravo', 'Gamma']);
+});
+
+test('an import settles orders owed from launch', async () => {
+  const env = await unsavedOrders();
+  await env.store.replaceAll({ todos: [], groups: [{ id: 'w', name: 'Work', createdAt: 'x' }], exportedAt: '2026-11-01T00:00:00.000Z' });
+  const commit = env.adapter.commit;
+  const seen = [];
+  env.adapter.commit = (ops) => { seen.push(ops.length); return commit(ops); };
+  await env.store.addGroup('Home');
+  assert.deepEqual(seen, [1]);
+});

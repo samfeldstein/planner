@@ -53,6 +53,17 @@ export function createStore({
     return todo;
   }
 
+  // True while the group orders given at launch aren't saved (that write failed). Until one is, every group write
+  // carries all of them: a write of only the groups it changes would leave the rest without an order, and the next
+  // launch would sort those by name, after the saved ones.
+  let ordersUnsaved = false;
+  async function commitGroups(ops) {
+    const touched = new Set(ops.filter((o) => o.store === 'groups').map((o) => o.value?.id ?? o.key));
+    const extra = ordersUnsaved ? [...groups.values()].filter((g) => !touched.has(g.id)).map((g) => put('groups', g)) : [];
+    await adapter.commit([...extra, ...ops]);
+    ordersUnsaved = false;
+  }
+
   const knownGroup = (id) => (id && groups.has(id) ? id : null);
 
   async function saveTodo(next, type, before) {
@@ -98,11 +109,14 @@ export function createStore({
       const data = await adapter.load();
       const { groups: numbered, changed } = numberGroups(data.groups);
       load({ ...data, groups: numbered });
-      // Written now so the order holds next launch too; if the write fails, it still holds for this session.
+      // Written now so the order holds next launch too. If the write fails, it holds for this session, and the next
+      // group write saves it (see commitGroups).
+      ordersUnsaved = false;
       if (changed.length) {
         try {
           await adapter.commit(changed.map((g) => put('groups', g)));
         } catch (err) {
+          ordersUnsaved = true;
           console.error(err);
         }
       }
@@ -175,7 +189,7 @@ export function createStore({
       const clean = groupName(name);
       const order = Math.max(0, ...[...groups.values()].map((g) => g.order ?? 0)) + 1;
       const group = { id: uuid(), name: clean, order, createdAt: iso() };
-      await adapter.commit([put('groups', group)]);
+      await commitGroups([put('groups', group)]);
       groups.set(group.id, group);
       emit({ type: 'group', ids: [group.id] });
       return group;
@@ -190,14 +204,14 @@ export function createStore({
       if (to < 0 || to >= list.length) return;
       list.splice(to, 0, ...list.splice(from, 1));
       const changed = list.map((g, i) => ({ ...g, order: i + 1 })).filter((g) => groups.get(g.id).order !== g.order);
-      await adapter.commit(changed.map((g) => put('groups', g)));
+      await commitGroups(changed.map((g) => put('groups', g)));
       for (const g of changed) groups.set(g.id, g);
       emit({ type: 'group', ids: changed.map((g) => g.id) });
     },
 
     async renameGroup(id, name) {
       const group = { ...need(groups, id, 'group'), name: groupName(name, id) };
-      await adapter.commit([put('groups', group)]);
+      await commitGroups([put('groups', group)]);
       groups.set(id, group);
       emit({ type: 'group', ids: [id] });
     },
@@ -208,7 +222,7 @@ export function createStore({
       const moved = [...todos.values()]
         .filter((t) => t.groupId === id)
         .map((t) => ({ ...t, groupId: null, updatedAt: iso() }));
-      await adapter.commit([...moved.map((t) => put('todos', t)), del('groups', id)]);
+      await commitGroups([...moved.map((t) => put('todos', t)), del('groups', id)]);
       for (const t of moved) todos.set(t.id, t);
       groups.delete(id);
       emit({ type: 'group', ids: [id, ...moved.map((t) => t.id)] });
@@ -235,10 +249,10 @@ export function createStore({
       await adapter.replaceAll({
         todos: parsed.todos,
         groups: numberGroups(parsed.groups).groups, // a backup may have groups without an order
-
         meta: { lastBackupAt: parsed.exportedAt },
       });
       load(await adapter.load());
+      ordersUnsaved = false; // every group was just written, numbered
       emit({ type: 'import', ids: [] });
     },
   };
