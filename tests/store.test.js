@@ -252,26 +252,6 @@ test('groups without an order get one on load, so a rename keeps the list in pla
   assert.deepEqual(ids(), ['g3', 'g1', 'g2']);
 });
 
-test('a failed write of the new orders keeps them for the session', async () => {
-  const env = await makeEnv();
-  await env.adapter.commit([
-    { store: 'groups', type: 'put', value: { id: 'g1', name: 'Beta', createdAt: 'x' } },
-    { store: 'groups', type: 'put', value: { id: 'g2', name: 'Alpha', createdAt: 'x' } },
-  ]);
-  env.adapter.failNext();
-  const error = console.error;
-  const errors = [];
-  console.error = (...a) => errors.push(a);
-  try {
-    const store = await env.reopen();
-    assert.equal(errors.length, 1);
-    assert.deepEqual(store.groups().map((g) => [g.id, g.order]).sort(), [['g1', 2], ['g2', 1]]);
-    assert.ok((await env.adapter.load()).groups.every((g) => g.order === undefined));
-  } finally {
-    console.error = error;
-  }
-});
-
 test('an import with groups without an order stores them numbered', async () => {
   const { store, adapter } = await makeEnv();
   await store.replaceAll({
@@ -284,8 +264,8 @@ test('an import with groups without an order stores them numbered', async () => 
   assert.deepEqual(store.groups().map((g) => g.order).sort(), [1, 2]);
 });
 
-// Groups without an order, and a launch whose write of the new orders fails. Returns the reopened store.
-async function unsavedOrders() {
+// Groups without an order, and a launch whose write of the new orders fails.
+async function failedLaunch() {
   const env = await makeEnv();
   await env.adapter.commit([
     { store: 'groups', type: 'put', value: { id: 'a', name: 'Alpha', createdAt: 'x' } },
@@ -294,55 +274,54 @@ async function unsavedOrders() {
   ]);
   env.adapter.failNext();
   const error = console.error;
-  console.error = () => {};
+  const errors = [];
+  console.error = (...a) => errors.push(a);
   try {
     await env.reopen();
   } finally {
     console.error = error;
   }
+  assert.equal(errors.length, 1);
   return env;
 }
 const shown = (groups) => sortGroups(groups).map((g) => g.name);
 
-test('after a failed launch write, the next group write saves every order', async (t) => {
-  for (const [what, act, expect] of [
-    ['move', (s) => s.moveGroup('c', -1), ['Alpha', 'Gamma', 'Beta']],
-    ['rename', (s) => s.renameGroup('c', 'Aardvark'), ['Alpha', 'Beta', 'Aardvark']],
-    ['add', (s) => s.addGroup('Delta'), ['Alpha', 'Beta', 'Gamma', 'Delta']],
-    ['delete', (s) => s.deleteGroup('a'), ['Beta', 'Gamma']],
+test('a failed launch write leaves memory as saved, and the next launch numbers the groups', async () => {
+  const env = await failedLaunch();
+  assert.deepEqual(env.store.groups(), (await env.adapter.load()).groups);
+  const next = await env.reopen();
+  assert.ok(next.groups().every((g) => Number.isFinite(g.order)));
+});
+
+test('after a failed launch write, each group action shows the same order on the next launch', async (t) => {
+  for (const [what, act] of [
+    ['move', (s) => s.moveGroup('c', -1)],
+    ['rename', (s) => s.renameGroup('a', 'Zulu')],
+    ['add', (s) => s.addGroup('Delta')],
+    ['delete', (s) => s.deleteGroup('a')],
+    ['rename then move', async (s) => { await s.renameGroup('a', 'Zulu'); await s.moveGroup('b', 1); }],
+    ['add then move', async (s) => { await s.addGroup('Delta'); await s.moveGroup('b', 1); }],
   ]) {
     await t.test(what, async () => {
-      const env = await unsavedOrders();
+      const env = await failedLaunch();
       await act(env.store);
-      assert.deepEqual(shown(env.store.groups()), expect);
-      const saved = (await env.adapter.load()).groups;
-      assert.ok(saved.every((g) => Number.isFinite(g.order)), `${what} left a group without an order`);
-      assert.deepEqual(shown((await env.reopen()).groups()), expect);
+      const now = shown(env.store.groups());
+      assert.deepEqual(shown((await env.reopen()).groups()), now);
+      assert.ok((await env.adapter.load()).groups.every((g) => Number.isFinite(g.order)));
     });
   }
 });
 
-test('orders stay owed after a failed group write, and are paid once', async () => {
-  const env = await unsavedOrders();
-  env.adapter.failNext();
-  await assert.rejects(env.store.renameGroup('c', 'Aardvark'));
-  await env.store.renameGroup('b', 'Bravo'); // carries every order
-  assert.ok((await env.adapter.load()).groups.every((g) => Number.isFinite(g.order)));
-  // Paid: the next write is only its own record.
-  const commit = env.adapter.commit;
-  const seen = [];
-  env.adapter.commit = (ops) => { seen.push(ops.length); return commit(ops); };
-  await env.store.renameGroup('a', 'Able');
-  assert.deepEqual(seen, [1]);
-  assert.deepEqual(shown((await env.reopen()).groups()), ['Able', 'Bravo', 'Gamma']);
-});
-
-test('an import settles orders owed from launch', async () => {
-  const env = await unsavedOrders();
-  await env.store.replaceAll({ todos: [], groups: [{ id: 'w', name: 'Work', createdAt: 'x' }], exportedAt: '2026-11-01T00:00:00.000Z' });
-  const commit = env.adapter.commit;
-  const seen = [];
-  env.adapter.commit = (ops) => { seen.push(ops.length); return commit(ops); };
-  await env.store.addGroup('Home');
-  assert.deepEqual(seen, [1]);
+test('group actions run one at a time: a move right after a rename keeps the new name', async () => {
+  const env = await makeEnv();
+  await env.store.addGroup('Alpha');
+  const b = await env.store.addGroup('Beta');
+  // Options fires the rename on change and the move on the click that caused it, without waiting.
+  await Promise.all([env.store.renameGroup(b.id, 'Bravo'), env.store.moveGroup(b.id, -1)]);
+  assert.equal(env.store.groups().find((g) => g.id === b.id).name, 'Bravo');
+  assert.equal((await env.adapter.load()).groups.find((g) => g.id === b.id).name, 'Bravo');
+  assert.deepEqual(shown(env.store.groups()), ['Bravo', 'Alpha']);
+  // A failed action doesn't block the next.
+  await Promise.all([assert.rejects(env.store.renameGroup(b.id, 'alpha')), env.store.renameGroup(b.id, 'Bee')]);
+  assert.equal(env.store.groups().find((g) => g.id === b.id).name, 'Bee');
 });

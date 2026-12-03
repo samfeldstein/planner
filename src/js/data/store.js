@@ -53,16 +53,14 @@ export function createStore({
     return todo;
   }
 
-  // True while the group orders given at launch aren't saved (that write failed). Until one is, every group write
-  // carries all of them: a write of only the groups it changes would leave the rest without an order, and the next
-  // launch would sort those by name, after the saved ones.
-  let ordersUnsaved = false;
-  async function commitGroups(ops) {
-    const touched = new Set(ops.filter((o) => o.store === 'groups').map((o) => o.value?.id ?? o.key));
-    const extra = ordersUnsaved ? [...groups.values()].filter((g) => !touched.has(g.id)).map((g) => put('groups', g)) : [];
-    await adapter.commit([...extra, ...ops]);
-    ordersUnsaved = false;
-  }
+  // Group actions run one at a time: Options doesn't wait for a rename (on change) before a move (on the click
+  // that caused it), and a move that copied the group before the rename landed would save the old name back.
+  let groupQueue = Promise.resolve();
+  const queued = (fn) => (...args) => {
+    const run = groupQueue.then(() => fn(...args));
+    groupQueue = run.catch(() => {});
+    return run;
+  };
 
   const knownGroup = (id) => (id && groups.has(id) ? id : null);
 
@@ -108,18 +106,16 @@ export function createStore({
     async init() {
       const data = await adapter.load();
       const { groups: numbered, changed } = numberGroups(data.groups);
-      load({ ...data, groups: numbered });
-      // Written now so the order holds next launch too. If the write fails, it holds for this session, and the next
-      // group write saves it (see commitGroups).
-      ordersUnsaved = false;
-      if (changed.length) {
-        try {
-          await adapter.commit(changed.map((g) => put('groups', g)));
-        } catch (err) {
-          ordersUnsaved = true;
-          console.error(err);
-        }
+      // Memory takes the new orders only once they're saved, so it never disagrees with the database (a later write
+      // of a few groups would otherwise leave the rest unnumbered). If the write fails, this session keeps the old
+      // order, and the next launch tries again.
+      try {
+        if (changed.length) await adapter.commit(changed.map((g) => put('groups', g)));
+        data.groups = numbered;
+      } catch (err) {
+        console.error(err);
       }
+      load(data);
     },
 
     on: (fn) => bus.addEventListener('change', (e) => fn(e.detail)),
@@ -185,18 +181,18 @@ export function createStore({
       return { id, undo: () => restore(before) };
     },
 
-    async addGroup(name) {
+    addGroup: queued(async (name) => {
       const clean = groupName(name);
       const order = Math.max(0, ...[...groups.values()].map((g) => g.order ?? 0)) + 1;
       const group = { id: uuid(), name: clean, order, createdAt: iso() };
-      await commitGroups([put('groups', group)]);
+      await adapter.commit([put('groups', group)]);
       groups.set(group.id, group);
       emit({ type: 'group', ids: [group.id] });
       return group;
-    },
+    }),
 
     // Moves a group one place up (-1) or down (1) and renumbers them 1..n so ties can't linger.
-    async moveGroup(id, delta) {
+    moveGroup: queued(async (id, delta) => {
       need(groups, id, 'group');
       const list = sortGroups([...groups.values()]);
       const from = list.findIndex((g) => g.id === id);
@@ -204,29 +200,29 @@ export function createStore({
       if (to < 0 || to >= list.length) return;
       list.splice(to, 0, ...list.splice(from, 1));
       const changed = list.map((g, i) => ({ ...g, order: i + 1 })).filter((g) => groups.get(g.id).order !== g.order);
-      await commitGroups(changed.map((g) => put('groups', g)));
+      await adapter.commit(changed.map((g) => put('groups', g)));
       for (const g of changed) groups.set(g.id, g);
       emit({ type: 'group', ids: changed.map((g) => g.id) });
-    },
+    }),
 
-    async renameGroup(id, name) {
+    renameGroup: queued(async (id, name) => {
       const group = { ...need(groups, id, 'group'), name: groupName(name, id) };
-      await commitGroups([put('groups', group)]);
+      await adapter.commit([put('groups', group)]);
       groups.set(id, group);
       emit({ type: 'group', ids: [id] });
-    },
+    }),
 
     // Its todos become ungrouped, in the same transaction.
-    async deleteGroup(id) {
+    deleteGroup: queued(async (id) => {
       need(groups, id, 'group');
       const moved = [...todos.values()]
         .filter((t) => t.groupId === id)
         .map((t) => ({ ...t, groupId: null, updatedAt: iso() }));
-      await commitGroups([...moved.map((t) => put('todos', t)), del('groups', id)]);
+      await adapter.commit([...moved.map((t) => put('todos', t)), del('groups', id)]);
       for (const t of moved) todos.set(t.id, t);
       groups.delete(id);
       emit({ type: 'group', ids: [id, ...moved.map((t) => t.id)] });
-    },
+    }),
 
     lastBackupAt: () => meta.get('lastBackupAt') ?? null,
 
@@ -252,7 +248,6 @@ export function createStore({
         meta: { lastBackupAt: parsed.exportedAt },
       });
       load(await adapter.load());
-      ordersUnsaved = false; // every group was just written, numbered
       emit({ type: 'import', ids: [] });
     },
   };
