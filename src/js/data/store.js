@@ -183,12 +183,18 @@ export function createStore({
 
     addGroup: queued(async (name) => {
       const clean = groupName(name);
-      const order = Math.max(0, ...[...groups.values()].map((g) => g.order ?? 0)) + 1;
-      const group = { id: uuid(), name: clean, order, createdAt: iso() };
-      await adapter.commit([put('groups', group)]);
-      groups.set(group.id, group);
-      emit({ type: 'group', ids: [group.id] });
-      return group;
+      const existing = [...groups.values()];
+      const group = { id: uuid(), name: clean, createdAt: iso() };
+      // Last in the list. If some groups have no order (a failed launch write) or share one, all are numbered in the
+      // order shown, the new one last, in the same write; otherwise it takes the next number.
+      const renumber = numberGroups(existing).changed.length > 0;
+      const changed = renumber
+        ? [...sortGroups(existing), group].map((g, i) => ({ ...g, order: i + 1 })).filter((g) => groups.get(g.id)?.order !== g.order)
+        : [{ ...group, order: Math.max(0, ...existing.map((g) => g.order)) + 1 }];
+      await adapter.commit(changed.map((g) => put('groups', g)));
+      for (const g of changed) groups.set(g.id, g);
+      emit({ type: 'group', ids: changed.map((g) => g.id) });
+      return groups.get(group.id);
     }),
 
     // Moves a group one place up (-1) or down (1) and renumbers them 1..n so ties can't linger.

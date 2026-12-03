@@ -294,18 +294,19 @@ test('a failed launch write leaves memory as saved, and the next launch numbers 
 });
 
 test('after a failed launch write, each group action shows the same order on the next launch', async (t) => {
-  for (const [what, act] of [
-    ['move', (s) => s.moveGroup('c', -1)],
-    ['rename', (s) => s.renameGroup('a', 'Zulu')],
-    ['add', (s) => s.addGroup('Delta')],
-    ['delete', (s) => s.deleteGroup('a')],
-    ['rename then move', async (s) => { await s.renameGroup('a', 'Zulu'); await s.moveGroup('b', 1); }],
-    ['add then move', async (s) => { await s.addGroup('Delta'); await s.moveGroup('b', 1); }],
+  for (const [what, act, expect] of [
+    ['move', (s) => s.moveGroup('c', -1), ['Alpha', 'Gamma', 'Beta']],
+    ['rename', (s) => s.renameGroup('a', 'Zulu'), ['Beta', 'Gamma', 'Zulu']], // the old jump, this session only
+    ['add', (s) => s.addGroup('Aardvark'), ['Alpha', 'Beta', 'Gamma', 'Aardvark']], // a new group goes last
+    ['delete', (s) => s.deleteGroup('a'), ['Beta', 'Gamma']],
+    ['rename then move', async (s) => { await s.renameGroup('a', 'Zulu'); await s.moveGroup('b', 1); }, ['Gamma', 'Beta', 'Zulu']],
+    ['add then move', async (s) => { await s.addGroup('Delta'); await s.moveGroup('b', 1); }, ['Alpha', 'Gamma', 'Beta', 'Delta']],
   ]) {
     await t.test(what, async () => {
       const env = await failedLaunch();
       await act(env.store);
       const now = shown(env.store.groups());
+      assert.deepEqual(now, expect);
       assert.deepEqual(shown((await env.reopen()).groups()), now);
       assert.ok((await env.adapter.load()).groups.every((g) => Number.isFinite(g.order)));
     });
@@ -324,4 +325,19 @@ test('group actions run one at a time: a move right after a rename keeps the new
   // A failed action doesn't block the next.
   await Promise.all([assert.rejects(env.store.renameGroup(b.id, 'alpha')), env.store.renameGroup(b.id, 'Bee')]);
   assert.equal(env.store.groups().find((g) => g.id === b.id).name, 'Bee');
+});
+
+test('a new group goes last and, with every order fine, is the only record written', async () => {
+  const env = await makeEnv();
+  await env.store.addGroup('Work');
+  const h = await env.store.addGroup('Home');
+  await env.store.deleteGroup(h.id); // leaves a gap: orders 1 and none
+  await env.store.addGroup('Errands');
+  const commit = env.adapter.commit;
+  const seen = [];
+  env.adapter.commit = (ops) => { seen.push(ops.length); return commit(ops); };
+  const a = await env.store.addGroup('Admin');
+  assert.deepEqual(seen, [1]);
+  assert.equal(a.order, 3);
+  assert.deepEqual(shown(env.store.groups()), ['Work', 'Errands', 'Admin']);
 });
