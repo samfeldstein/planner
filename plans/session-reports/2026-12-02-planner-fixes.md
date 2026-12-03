@@ -27,7 +27,7 @@ The report is in `plans/session-reports/`, not `docs/`, because the build emptie
   - `model.test.js`
 - **Each fix's tests fail on the code before it.** I checked this by swapping the old file back in.
 - **Browser pages:** all 8 pass in the Claude browser pane. swipe.html skips its keyboard checks there.
-- **Headless run:** Chrome exits 21 in the sandbox, so I sent `npm --prefix /Users/Samfeld/claude/dev/apps/planner/.claude/worktrees/sleepy-kapitsa-bb04ee run test:browser` to the orchestrator. I haven't seen the result yet.
+- **Headless run:** all 8 pages pass (`npm run test:browser`, run by the orchestrator with the sandbox off, 2026-12-02).
 
 ## Build-loop review rounds
 
@@ -52,5 +52,5 @@ The report is in `plans/session-reports/`, not `docs/`, because the build emptie
 Tracker: no commands run (the tracker can't be read from a worktree). For the orchestrator to run:
 
 ```
-node /Users/Samfeld/claude/tracker/tasks.mjs next planner "Merge claude/planner-fixes-2b607d, run npm run test:browser headless, release, then phone-check the Options band (and Edit)" --done "branch merged and released; Sam saw the Options band match the list on the phone"
+node /Users/Samfeld/claude/tracker/tasks.mjs next planner "Merge claude/planner-fixes-2b607d, release, then phone-check the Options band (and Edit)" --done "branch merged and released; Sam saw the Options band match the list on the phone"
 ```
