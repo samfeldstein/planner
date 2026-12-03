@@ -470,6 +470,14 @@ dialog {
 }
 
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+/* Options covers the screen, so its backdrop is the page colour. iOS 26 colours the area under the status bar
+   from a modal's backdrop rather than the dialog (WebKit's colour extension), so a dimmed one left that band grey
+   (Sam, 2026-11-28; cause from WebKit's source, unchecked on the phone). The colours are --bg's, written out:
+   older Safari doesn't pass custom properties to ::backdrop. */
+dialog.screen::backdrop { background: #fbfcfe; }
+@media (prefers-color-scheme: dark) {
+  dialog.screen::backdrop { background: #14171d; }
+}
 
 /* The add / edit sheet covers the whole visible area. With the keyboard up it shrinks to the space
    above it and follows iOS's pan (--vv-top), with extra bottom padding for the form bar.
