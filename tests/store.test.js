@@ -341,3 +341,19 @@ test('a new group goes last and, with every order fine, is the only record writt
   assert.equal(a.order, 3);
   assert.deepEqual(shown(env.store.groups()), ['Work', 'Errands', 'Admin']);
 });
+
+test('a failed add changes nothing, and a retry still goes last', async (t) => {
+  for (const [what, setup] of [['orders fine', makeEnv], ['after a failed launch write', failedLaunch]]) {
+    await t.test(what, async () => {
+      const env = await setup();
+      if (what === 'orders fine') { await env.store.addGroup('Alpha'); await env.store.addGroup('Beta'); }
+      const before = structuredClone(env.store.groups());
+      env.adapter.failNext();
+      await assert.rejects(env.store.addGroup('Aardvark'));
+      assert.deepEqual(env.store.groups(), before);
+      assert.deepEqual((await env.adapter.load()).groups.length, before.length);
+      await env.store.addGroup('Aardvark');
+      assert.equal(shown(env.store.groups()).at(-1), 'Aardvark');
+    });
+  }
+});
