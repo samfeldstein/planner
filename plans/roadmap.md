@@ -14,7 +14,7 @@ Phone checks (Sam, 2026-12-02): the new-group and rename checks in item 3 passed
 3. Sam's phone checks after this release: Options fills the screen (Sam's 11-27 note says it doesn't; it went full screen 11-25 in 0eede93; the gap, 11-28: Options' background stops below the status-bar icons, where the to-do list's reaches the top); new group: type an existing group's name in lower case and Save (it joins that group); Return in the name field (keyboard closes, sheet stays); rename a group in Options and tap the form bar's next arrow (keyboard stays up).
 4. Claude's next batch (one session, `groups.js`, `today-view.js`, `model.js`): give groups without an `order` one on load, so renaming one can't reorder the list and close the keyboard; at a day change, focus on a row's action falls back to that row's neighbour, not the top; on a return across midnight with focus kept, the clock's render restores focus without scrolling (pre-existing; unchecked on the phone).
 
-**Waiting on Sam:** whether option A is enough for the new-group flow. Still open from the review: getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain.
+**New-group flow:** option A is enough for now (Sam, 2026-12-02). Left open from the review, if it comes back: getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain.
 
 **Left on purpose:** Ctrl+click on an open row's action on Windows or Linux (not worth a platform check); the Options keyboard reveal test (phone only); a cancelled long-press on the strip may send a click on Android Chrome (unchecked; iOS is the target).
 
@@ -86,7 +86,7 @@ None.
 ## To do
 
 - [x] No blue background when touching an item (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the task's `:active` background (`--hairline`, light blue) is gone; the strip's pressed colour stays. Phone check after release.
-- [ ] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25). 2026-11-28: reviewed; option A (tolerant field) done in 5a621d3; the rest of the review is in the newest Next.
+- [x] The flow for adding a new group needs work (Sam, Apple Note, 2026-11-25). 2026-11-28: reviewed; option A (tolerant field) done in 5a621d3. Sam: A is enough for now (2026-12-02); B and C are noted in the newest Next.
 - [x] A group can't be named "Other" (Sam, Apple Note, 2026-11-25). Done 2026-11-28: the name was reserved for an old ungrouped heading that's no longer drawn. Older plans (`data-extensibility.md`, `mobile-ux.md`) still call it reserved. A group named Other that sorts last sits just above the ungrouped todos, which have no heading.
 - [x] The Upcoming section bothers Sam: hide it in the menu (Sam, Apple Note, 2026-11-26). Done 2026-11-28 (not released): Options, List, Show Upcoming, on by default. Read as a switch; if Sam meant moving Upcoming into Options instead, that's a new task.
 - [x] Remove the lines from section headings (Sam, Apple Note, 2026-11-27). Done 2026-11-28: the underline under group names (and Upcoming's day labels) and the line above Upcoming, Sam's pick; the Options section lines stay.
