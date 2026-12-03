@@ -235,3 +235,125 @@ test('restoring a snapshot from before parts existed puts it in Morning', async 
   await store.restoreTodo(old);
   assert.equal(store.todo(id).part, 'morning');
 });
+
+test('groups without an order get one on load, so a rename keeps the list in place', async () => {
+  const env = await makeEnv();
+  await env.adapter.commit([
+    { store: 'groups', type: 'put', value: { id: 'g1', name: 'Alpha', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'g2', name: 'Beta', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'g3', name: 'Gamma', order: 1, createdAt: 'x' } },
+  ]);
+  const store = await env.reopen();
+  const ids = () => sortGroups(store.groups()).map((g) => g.id);
+  assert.deepEqual(ids(), ['g3', 'g1', 'g2']); // as shown before: ordered first, then A to Z
+  const saved = (await env.adapter.load()).groups;
+  assert.deepEqual(Object.fromEntries(saved.map((g) => [g.id, g.order])), { g3: 1, g1: 2, g2: 3 });
+  await store.renameGroup('g1', 'Zulu'); // would have sorted last by name
+  assert.deepEqual(ids(), ['g3', 'g1', 'g2']);
+});
+
+test('an import with groups without an order stores them numbered', async () => {
+  const { store, adapter } = await makeEnv();
+  await store.replaceAll({
+    todos: [],
+    groups: [{ id: 'g1', name: 'Work', createdAt: 'x' }, { id: 'g2', name: 'Home', createdAt: 'x' }],
+    exportedAt: '2026-11-01T00:00:00.000Z',
+  });
+  const orders = Object.fromEntries((await adapter.load()).groups.map((g) => [g.id, g.order]));
+  assert.deepEqual(orders, { g2: 1, g1: 2 });
+  assert.deepEqual(store.groups().map((g) => g.order).sort(), [1, 2]);
+});
+
+// Groups without an order, and a launch whose write of the new orders fails.
+async function failedLaunch() {
+  const env = await makeEnv();
+  await env.adapter.commit([
+    { store: 'groups', type: 'put', value: { id: 'a', name: 'Alpha', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'b', name: 'Beta', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'c', name: 'Gamma', createdAt: 'x' } },
+  ]);
+  env.adapter.failNext();
+  const error = console.error;
+  const errors = [];
+  console.error = (...a) => errors.push(a);
+  try {
+    await env.reopen();
+  } finally {
+    console.error = error;
+  }
+  assert.equal(errors.length, 1);
+  return env;
+}
+const shown = (groups) => sortGroups(groups).map((g) => g.name);
+
+test('a failed launch write leaves memory as saved, and the next launch numbers the groups', async () => {
+  const env = await failedLaunch();
+  assert.deepEqual(env.store.groups(), (await env.adapter.load()).groups);
+  const next = await env.reopen();
+  assert.ok(next.groups().every((g) => Number.isFinite(g.order)));
+});
+
+test('after a failed launch write, each group action shows the same order on the next launch', async (t) => {
+  for (const [what, act, expect] of [
+    ['move', (s) => s.moveGroup('c', -1), ['Alpha', 'Gamma', 'Beta']],
+    ['rename', (s) => s.renameGroup('a', 'Zulu'), ['Beta', 'Gamma', 'Zulu']], // the old jump, this session only
+    ['add', (s) => s.addGroup('Aardvark'), ['Alpha', 'Beta', 'Gamma', 'Aardvark']], // a new group goes last
+    ['delete', (s) => s.deleteGroup('a'), ['Beta', 'Gamma']],
+    ['rename then move', async (s) => { await s.renameGroup('a', 'Zulu'); await s.moveGroup('b', 1); }, ['Gamma', 'Beta', 'Zulu']],
+    ['add then move', async (s) => { await s.addGroup('Delta'); await s.moveGroup('b', 1); }, ['Alpha', 'Gamma', 'Beta', 'Delta']],
+  ]) {
+    await t.test(what, async () => {
+      const env = await failedLaunch();
+      await act(env.store);
+      const now = shown(env.store.groups());
+      assert.deepEqual(now, expect);
+      assert.deepEqual(shown((await env.reopen()).groups()), now);
+      assert.ok((await env.adapter.load()).groups.every((g) => Number.isFinite(g.order)));
+    });
+  }
+});
+
+test('group actions run one at a time: a move right after a rename keeps the new name', async () => {
+  const env = await makeEnv();
+  await env.store.addGroup('Alpha');
+  const b = await env.store.addGroup('Beta');
+  // Options fires the rename on change and the move on the click that caused it, without waiting.
+  await Promise.all([env.store.renameGroup(b.id, 'Bravo'), env.store.moveGroup(b.id, -1)]);
+  assert.equal(env.store.groups().find((g) => g.id === b.id).name, 'Bravo');
+  assert.equal((await env.adapter.load()).groups.find((g) => g.id === b.id).name, 'Bravo');
+  assert.deepEqual(shown(env.store.groups()), ['Bravo', 'Alpha']);
+  // A failed action doesn't block the next.
+  await Promise.all([assert.rejects(env.store.renameGroup(b.id, 'alpha')), env.store.renameGroup(b.id, 'Bee')]);
+  assert.equal(env.store.groups().find((g) => g.id === b.id).name, 'Bee');
+});
+
+test('a new group goes last and, with every order fine, is the only record written', async () => {
+  const env = await makeEnv();
+  await env.store.addGroup('Work');
+  const h = await env.store.addGroup('Home');
+  await env.store.deleteGroup(h.id); // leaves a gap: orders 1 and none
+  await env.store.addGroup('Errands');
+  const commit = env.adapter.commit;
+  const seen = [];
+  env.adapter.commit = (ops) => { seen.push(ops.length); return commit(ops); };
+  const a = await env.store.addGroup('Admin');
+  assert.deepEqual(seen, [1]);
+  assert.equal(a.order, 3);
+  assert.deepEqual(shown(env.store.groups()), ['Work', 'Errands', 'Admin']);
+});
+
+test('a failed add changes nothing, and a retry still goes last', async (t) => {
+  for (const [what, setup] of [['orders fine', makeEnv], ['after a failed launch write', failedLaunch]]) {
+    await t.test(what, async () => {
+      const env = await setup();
+      if (what === 'orders fine') { await env.store.addGroup('Alpha'); await env.store.addGroup('Beta'); }
+      const before = structuredClone(env.store.groups());
+      env.adapter.failNext();
+      await assert.rejects(env.store.addGroup('Aardvark'));
+      assert.deepEqual(env.store.groups(), before);
+      assert.deepEqual((await env.adapter.load()).groups.length, before.length);
+      await env.store.addGroup('Aardvark');
+      assert.equal(shown(env.store.groups()).at(-1), 'Aardvark');
+    });
+  }
+});

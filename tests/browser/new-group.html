@@ -158,6 +158,34 @@ async function run() {
     await until(() => second.value === 'Kin', 'the focused field to show the trimmed name');
     check(doc.activeElement === second && second.value === 'Kin', `the focused renamed field reads "${second.value}"`);
   }
+
+  // 5. Groups without an order (an old import) get one on launch, so a rename that would sort them differently by
+  // name keeps the fields in place and focus on the next one.
+  const old = (await adapter.load()).groups;
+  await adapter.commit([
+    ...old.map((g) => ({ store: 'groups', type: 'delete', key: g.id })),
+    { store: 'groups', type: 'put', value: { id: 'apple', name: 'Apple', createdAt: stamp } },
+    { store: 'groups', type: 'put', value: { id: 'mango', name: 'Mango', createdAt: stamp } },
+  ]);
+  frame.src = `../../src/index.html?${Math.random()}`;
+  await new Promise((r) => { frame.onload = r; });
+  const win2 = frame.contentWindow;
+  win2.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
+  const doc2 = frame.contentDocument;
+  if (!await until(() => doc2.querySelector('.row[data-id="by-click"]'), 'the rows after reload')) return;
+  doc2.getElementById('moreBtn').click();
+  if (!await until(() => doc2.getElementById('more').open, 'Options open after reload')) return;
+  const fields2 = () => [...doc2.querySelectorAll('#groupsList input')];
+  const [apple, mango] = fields2();
+  check(apple?.value === 'Apple' && mango?.value === 'Mango', `test arrangement: Options shows ${fields2().map((f) => f.value)}`);
+  check((await adapter.load()).groups.every((g) => Number.isFinite(g.order)), 'the groups were not given an order on launch');
+  apple.value = 'Zebra';
+  mango.focus();
+  apple.dispatchEvent(new win2.Event('change', { bubbles: true }));
+  if (await until(async () => (await adapter.load()).groups.some((g) => g.name === 'Zebra'), 'the Zebra rename saved')) {
+    check(fields2()[1] === mango, 'renaming an unordered group redrew the group fields');
+    check(doc2.activeElement === mango, `after renaming an unordered group focus is on ${doc2.activeElement?.tagName}, not the next field`);
+  }
 }
 
 try {
