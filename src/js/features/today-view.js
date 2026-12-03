@@ -61,18 +61,13 @@ export function init({ store, clock }) {
 
   // Where focus was when the app was left; iOS may clear focus while it's in the background.
   let pendingKey = null;
-  let pendingIndex = -1; // its row's place among the check-offs, for a fallback if the row is gone on return
   let mode = null; // 'leave', 'resume', or 'day' (the clock's day change) for the next render
   function leave() {
     if (finishedDay !== null && putAway(finished, away)) saveFinished(); // now: the page may not get another chance
     leaveStruckRow();
     mode = 'leave';
     render();
-    const key = captureKey();
-    if (key) {
-      pendingKey = key;
-      pendingIndex = rowIndex(document.activeElement);
-    }
+    pendingKey = captureKey() ?? pendingKey;
   }
   function resume() {
     mode = 'resume';
@@ -205,16 +200,12 @@ export function init({ store, clock }) {
     const today = clock.today();
     const renderMode = mode;
     mode = null;
-    const savedIndex = renderMode === 'resume' ? pendingIndex : -1; // read first: a return's key lookup clears it
     const { key: focusKey, quiet, tapped } = focusKeyForRender(renderMode);
     // A new day drops the struck rows and moves Upcoming todos into today, so a focus key may have nowhere to go back
     // to; so may the key saved on leaving, on a return (the clock's day-change render runs first, so the return's
     // render no longer sees the new day). Both fall back at the end of render.
     const dayChanged = finishedDay !== null && finishedDay !== today;
     const fallBack = dayChanged || renderMode === 'resume';
-    // The focused row's place, so a fallback lands on its neighbour (focus may be on one of its actions); on a
-    // return, where iOS may have cleared focus, the place saved on leaving.
-    const focusIndex = rowIndex(document.activeElement);
 
     const parts = dateParts(today);
     dateEl.setAttribute('aria-label', longDate(today));
@@ -272,14 +263,17 @@ export function init({ store, clock }) {
     // first, never the row.
     if (focusKey && !tapped && fallBack && document.activeElement === document.body) { // a tap's key: nothing had focus
       const opts = { preventScroll: true };
-      if (focusKey.section !== 'upcoming' || !tryFocus(list.querySelector('.upcoming summary'), opts)) refocus(Math.max(focusIndex >= 0 ? focusIndex : savedIndex, 0), opts);
+      if (focusKey.section !== 'upcoming' || !tryFocus(list.querySelector('.upcoming summary'), opts)) refocus(Math.max(focusKey.index ?? 0, 0), opts);
     }
   }
 
   // Focus survives a redraw. A key says what had focus: the Upcoming summary, or a row
-  // button (its todo, action, and section).
+  // button (its todo, action, and section), with its row's place among the check-offs (-1 in Upcoming), so a
+  // fallback can land on the row's neighbour when the row is gone, even from one of its actions.
   const sectionOf = (node) => node.closest('section')?.className;
-  const rowKey = (btn) => ({ id: btn.closest('[data-id]').dataset.id, act: btn.dataset.act, section: sectionOf(btn) });
+  const rowKey = (btn) => ({
+    id: btn.closest('[data-id]').dataset.id, act: btn.dataset.act, section: sectionOf(btn), index: rowIndex(btn),
+  });
   function captureKey() {
     const node = document.activeElement;
     if (node === addBtn) return { add: true }; // where leaving moves focus when no row or Upcoming is left
@@ -299,10 +293,7 @@ export function init({ store, clock }) {
     const key = captureKey();
     const resuming = renderMode === 'resume';
     const saved = pendingKey;
-    if (resuming) {
-      pendingKey = null;
-      pendingIndex = -1;
-    }
+    if (resuming) pendingKey = null;
     const quietly = renderMode !== null; // a hidden page, a return, or a day change must not scroll the list
     const active = document.activeElement;
     const free = active === document.body || list.contains(active);
