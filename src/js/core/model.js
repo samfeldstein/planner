@@ -74,6 +74,17 @@ export const sortGroups = (groups) =>
   [...groups].sort((a, b) =>
     (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
+// Gives every group its own order. Groups from old imports may have none, or share one, and then sort by name,
+// so a rename could move them (and close the keyboard in Options). If any group lacks an order or shares one,
+// all are renumbered 1..n in the order shown now, so nothing visibly moves. `changed` lists the records to write.
+export function numberGroups(groups) {
+  const orders = groups.map((g) => g.order);
+  const fine = orders.every(Number.isFinite) && new Set(orders).size === orders.length;
+  if (fine) return { groups: [...groups], changed: [] };
+  const numbered = sortGroups(groups).map((g, i) => (g.order === i + 1 ? g : { ...g, order: i + 1 }));
+  return { groups: numbered, changed: numbered.filter((g) => !groups.includes(g)) };
+}
+
 function validRecur(r) {
   if (r === null) return true;
   if (!r || typeof r !== 'object') return false;

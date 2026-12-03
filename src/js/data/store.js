@@ -3,7 +3,7 @@
 // Actions read today() when they run, not when the list was rendered.
 
 import { isValid, todayLocal } from '../core/date.js';
-import { findGroupByName, isPart, normalizeTodo, sortGroups, validateGroup, validateTodo } from '../core/model.js';
+import { findGroupByName, isPart, normalizeTodo, numberGroups, sortGroups, validateGroup, validateTodo } from '../core/model.js';
 import { DELETE, complete, schedule, skip, tomorrow } from '../core/recur.js';
 import { partAt } from '../core/today.js';
 
@@ -95,7 +95,17 @@ export function createStore({
 
   return {
     async init() {
-      load(await adapter.load());
+      const data = await adapter.load();
+      const { groups: numbered, changed } = numberGroups(data.groups);
+      load({ ...data, groups: numbered });
+      // Written now so the order holds next launch too; if the write fails, it still holds for this session.
+      if (changed.length) {
+        try {
+          await adapter.commit(changed.map((g) => put('groups', g)));
+        } catch (err) {
+          console.error(err);
+        }
+      }
     },
 
     on: (fn) => bus.addEventListener('change', (e) => fn(e.detail)),
@@ -224,7 +234,8 @@ export function createStore({
     async replaceAll(parsed) {
       await adapter.replaceAll({
         todos: parsed.todos,
-        groups: parsed.groups,
+        groups: numberGroups(parsed.groups).groups, // a backup may have groups without an order
+
         meta: { lastBackupAt: parsed.exportedAt },
       });
       load(await adapter.load());

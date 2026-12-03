@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CURRENT_FORMAT, findGroupByName, normalizeGroup, sortGroups, normalizeTodo, upgradeAll, upgradeGroup, upgradeTodo, validateGroup, validateTodo,
+  CURRENT_FORMAT, findGroupByName, normalizeGroup, numberGroups, sortGroups, normalizeTodo, upgradeAll, upgradeGroup, upgradeTodo, validateGroup, validateTodo,
 } from '../src/js/core/model.js';
 
 const good = {
@@ -99,4 +99,28 @@ test('findGroupByName ignores case and spaces around the name', () => {
   assert.equal(findGroupByName(groups, 'home')?.id, 'g2');
   assert.equal(findGroupByName(groups, 'Errands'), undefined);
   assert.equal(findGroupByName([], 'Work'), undefined);
+});
+
+test('numberGroups leaves unique orders alone and numbers the rest in the order shown', () => {
+  const ok = [{ id: 'a', name: 'B', order: 2 }, { id: 'b', name: 'A', order: 1.5 }];
+  const same = numberGroups(ok);
+  assert.deepEqual(same.changed, []);
+  assert.equal(same.groups[0], ok[0]);
+  assert.deepEqual(numberGroups([]), { groups: [], changed: [] });
+
+  // Missing orders go after the ordered ones, A to Z, as sortGroups shows them now.
+  const mixed = [{ id: 'z', name: 'zoo' }, { id: 'w', name: 'Work', order: 4 }, { id: 'h', name: 'home' }];
+  const before = sortGroups(mixed).map((g) => g.id);
+  const out = numberGroups(mixed);
+  assert.deepEqual(sortGroups(out.groups).map((g) => g.id), before);
+  assert.deepEqual(out.groups.map((g) => [g.id, g.order]), [['w', 1], ['h', 2], ['z', 3]]);
+  assert.deepEqual(out.changed.map((g) => g.id), ['w', 'h', 'z']);
+  assert.equal(mixed[0].order, undefined); // the input isn't changed
+
+  // Shared orders count too; a group already at its number isn't rewritten.
+  const tied = [{ id: 'a', name: 'A', order: 1 }, { id: 'b', name: 'B', order: 1 }];
+  const t = numberGroups(tied);
+  assert.deepEqual(t.groups.map((g) => g.order), [1, 2]);
+  assert.deepEqual(t.changed.map((g) => g.id), ['b']);
+  assert.equal(t.groups[0], tied[0]);
 });

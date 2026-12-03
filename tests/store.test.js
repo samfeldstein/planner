@@ -235,3 +235,51 @@ test('restoring a snapshot from before parts existed puts it in Morning', async 
   await store.restoreTodo(old);
   assert.equal(store.todo(id).part, 'morning');
 });
+
+test('groups without an order get one on load, so a rename keeps the list in place', async () => {
+  const env = await makeEnv();
+  await env.adapter.commit([
+    { store: 'groups', type: 'put', value: { id: 'g1', name: 'Alpha', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'g2', name: 'Beta', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'g3', name: 'Gamma', order: 1, createdAt: 'x' } },
+  ]);
+  const store = await env.reopen();
+  const ids = () => sortGroups(store.groups()).map((g) => g.id);
+  assert.deepEqual(ids(), ['g3', 'g1', 'g2']); // as shown before: ordered first, then A to Z
+  const saved = (await env.adapter.load()).groups;
+  assert.deepEqual(Object.fromEntries(saved.map((g) => [g.id, g.order])), { g3: 1, g1: 2, g2: 3 });
+  await store.renameGroup('g1', 'Zulu'); // would have sorted last by name
+  assert.deepEqual(ids(), ['g3', 'g1', 'g2']);
+});
+
+test('a failed write of the new orders keeps them for the session', async () => {
+  const env = await makeEnv();
+  await env.adapter.commit([
+    { store: 'groups', type: 'put', value: { id: 'g1', name: 'Beta', createdAt: 'x' } },
+    { store: 'groups', type: 'put', value: { id: 'g2', name: 'Alpha', createdAt: 'x' } },
+  ]);
+  env.adapter.failNext();
+  const error = console.error;
+  const errors = [];
+  console.error = (...a) => errors.push(a);
+  try {
+    const store = await env.reopen();
+    assert.equal(errors.length, 1);
+    assert.deepEqual(store.groups().map((g) => [g.id, g.order]).sort(), [['g1', 2], ['g2', 1]]);
+    assert.ok((await env.adapter.load()).groups.every((g) => g.order === undefined));
+  } finally {
+    console.error = error;
+  }
+});
+
+test('an import with groups without an order stores them numbered', async () => {
+  const { store, adapter } = await makeEnv();
+  await store.replaceAll({
+    todos: [],
+    groups: [{ id: 'g1', name: 'Work', createdAt: 'x' }, { id: 'g2', name: 'Home', createdAt: 'x' }],
+    exportedAt: '2026-11-01T00:00:00.000Z',
+  });
+  const orders = Object.fromEntries((await adapter.load()).groups.map((g) => [g.id, g.order]));
+  assert.deepEqual(orders, { g2: 1, g1: 2 });
+  assert.deepEqual(store.groups().map((g) => g.order).sort(), [1, 2]);
+});
