@@ -123,15 +123,17 @@ async function run() {
   await load();
   if (!await until(() => row('t29'), 'thirty rows')) return;
   row('t0').querySelector('.task').focus({ preventScroll: true });
-  win.scrollTo(0, doc.documentElement.scrollHeight);
-  const y = win.scrollY;
+  const app = doc.getElementById('app');
+  app.scrollTop = app.scrollHeight;
+  const y = app.scrollTop;
+  check(doc.scrollingElement.scrollTop === 0, 'the page scrolled, not #app');
   check(y > 300, `test arrangement: the list only scrolled to ${y}`);
   visibility('hidden');
   shiftDays(1);
   try {
     visibility('visible');
     check(doc.activeElement === row('t0')?.querySelector('.task'), `after a return across midnight focus is on ${name(doc.activeElement)}, not t0`);
-    check(win.scrollY === y, `a return across midnight scrolled the list from ${y} to ${win.scrollY}`);
+    check(app.scrollTop === y, `a return across midnight scrolled the list from ${y} to ${app.scrollTop}`);
   } finally {
     shiftDays(0);
   }

@@ -105,6 +105,17 @@ async function run() {
   const today = box(doc.querySelector('#list .today'));
   const gap = box(doc.querySelector('#list .upcoming')).top - today.bottom;
   check(Math.abs(gap - 16) < 1, `long list: gap above Upcoming is ${gap}px, not 16`);
+  // The list scrolls inside #app, not the page, and a dialog stops it scrolling and keeps its place.
+  const app = $('app');
+  app.scrollTop = 60;
+  check(app.scrollTop > 0 && doc.scrollingElement.scrollTop === 0, `long list: #app scrolled to ${app.scrollTop}, the page to ${doc.scrollingElement.scrollTop}`);
+  const kept = app.scrollTop;
+  $('addBtn').click();
+  if (!await until(() => sheet.open, 'the sheet over a scrolled list')) return;
+  check(win.getComputedStyle(app).overflowY === 'hidden', 'the list can still scroll under the sheet');
+  $('cancelBtn').click();
+  await until(() => !sheet.open, 'the sheet to close');
+  check(win.getComputedStyle(app).overflowY === 'auto' && app.scrollTop === kept, `after the sheet the list scrolls ${win.getComputedStyle(app).overflowY}, at ${app.scrollTop}, not ${kept}`);
   frame.style.height = '700px';
   await wait(100);
 
