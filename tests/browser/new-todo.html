@@ -107,6 +107,7 @@ async function run() {
   check(Math.abs(gap - 16) < 1, `long list: gap above Upcoming is ${gap}px, not 16`);
   // The list scrolls inside #app, not the page, and a dialog stops it scrolling and keeps its place.
   const app = $('app');
+  check(win.getComputedStyle(app).position === 'fixed' && win.getComputedStyle(app).backgroundColor !== 'rgba(0, 0, 0, 0)', '#app is not a fixed, opaque box');
   app.scrollTop = 60;
   check(app.scrollTop > 0 && doc.scrollingElement.scrollTop === 0, `long list: #app scrolled to ${app.scrollTop}, the page to ${doc.scrollingElement.scrollTop}`);
   // At the bottom, the + button still clears Upcoming.

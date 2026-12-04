@@ -6,7 +6,8 @@
 export function init() {
   const app = document.getElementById('app');
 
-  // On close, also undo any page scroll iOS leaves after the keyboard (sheet.js), which would shift #app.
+  // On close, also undo any page scroll iOS may leave after the keyboard (unchecked; the old unlock always
+  // restored it), which would shift #app.
   const sync = () => {
     const open = Boolean(document.querySelector('dialog[open]'));
     app.style.overflowY = open ? 'hidden' : '';

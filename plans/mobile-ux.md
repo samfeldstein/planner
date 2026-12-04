@@ -34,7 +34,7 @@ Scope: iPhone-only todos PWA, 375 pt baseline, vanilla HTML/CSS/JS. All spec dec
 
 ## 2. Layout at 375 pt
 
-Side gutter: `max(16px, env(safe-area-inset-left/right))`. Top: `env(safe-area-inset-top)` + 12 pt. Bottom bar: 52 pt + `env(safe-area-inset-bottom)` (34 pt on Face ID phones). List gets bottom padding equal to the bar so the last row is never hidden.
+Side gutter: `max(16px, env(safe-area-inset-left/right))`. Top: `env(safe-area-inset-top)` + 24px. Bottom: the list ends `env(safe-area-inset-bottom)` + 80px up, clear of the round + button (built values, 2026-12-03).
 
 ```
 +-------------------------------------+  <- safe-area top
