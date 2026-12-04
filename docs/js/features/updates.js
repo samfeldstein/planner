@@ -17,33 +17,11 @@ function installed(worker) {
   });
 }
 
-// TEMP (roadmap Next 1): a line under the version with the top safe-area inset, the strip's
-// height, and whether the app runs from the home screen. Remove after Sam reads it.
-function showInset() {
-  const line = document.createElement('p');
-  line.id = 'insetLine';
-  line.className = 'secondary';
-  document.getElementById('versionLine').after(line);
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top)';
-  document.body.append(probe);
-  const update = () => {
-    const inset = getComputedStyle(probe).paddingTop;
-    const strip = getComputedStyle(document.body, '::after').height;
-    const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    line.textContent = `Top inset ${inset}, strip ${strip}, home screen ${home ? 'yes' : 'no'}`;
-  };
-  update();
-  addEventListener('resize', update);
-  document.getElementById('more').addEventListener('toggle', update);
-}
-
 export function init() {
   const versionLine = document.getElementById('versionLine');
   const updateBtn = document.getElementById('updateBtn');
   const updateNote = document.getElementById('updateNote');
   versionLine.textContent = `Version ${VERSION}`;
-  showInset(); // TEMP (roadmap Next 1): remove once the top strip's cause is known.
 
   if (!('serviceWorker' in navigator)) {
     updateBtn.hidden = true;

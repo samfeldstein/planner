@@ -24,7 +24,6 @@
   --gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
   --margin-x: calc(env(safe-area-inset-left) + 28px);
   --text-x: calc(env(safe-area-inset-left) + 44px);
-  --strip: calc(env(safe-area-inset-top) + 12px); /* the solid top strip: status bar plus 12px */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -44,6 +43,7 @@
 
 html {
   background: var(--bg);
+  overscroll-behavior-y: none; /* a drag on a short list doesn't bounce the page */
   font-family: var(--hand);
   font-size: 17px;
   line-height: 1.35;
@@ -57,7 +57,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The page's margin rule, behind everything. */
+/* The page's margin rule, for the install gate (#app paints its own). */
 body::before {
   content: "";
   position: fixed;
@@ -66,22 +66,6 @@ body::before {
   left: var(--margin-x);
   width: 1px;
   background: var(--margin);
-  pointer-events: none;
-}
-
-/* A solid strip pinned to the top. iOS 26 blurs the top edge of a home-screen app unless a
-   full-width, opaque, fixed box sits there (the margin rule above would smear into a haze).
-   It covers the whole status-bar inset, and #app starts 12px below it so iOS's soft edge under
-   the strip never reaches the first line. */
-body::after {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--strip);
-  background: var(--bg);
-  z-index: 10;
   pointer-events: none;
 }
 
@@ -123,14 +107,25 @@ button { cursor: pointer; }
 
 /* App shell */
 
-/* A column as tall as the screen, so a short list leaves Upcoming at the bottom. */
+/* The list scrolls inside its own full-screen box, as Options and the edit sheet do, not the page:
+   in a home-screen app on iOS 27 the page's scrolled content showed through the status bar, blurred,
+   because the top inset reads 0 there (WebKit bug 301994), and the dialogs never did (Sam, 2026-12-03;
+   why the box avoids it is unchecked). A column at least as tall as the box, so a short list leaves
+   Upcoming at the bottom. The top padding keeps the first line where it was (inset + 24px). */
 #app {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: clip; /* nothing pans sideways under a row swipe */
+  overscroll-behavior: contain;
+  /* Opaque, like the dialogs, with the margin rule painted on the box so it stays put while the list scrolls. */
+  background: linear-gradient(var(--margin), var(--margin)) no-repeat var(--margin-x) 0 / 1px 100%, var(--bg);
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
-  padding: calc(var(--strip) + 12px) 0
+  padding: calc(env(safe-area-inset-top) + 24px) 0
            calc(env(safe-area-inset-bottom) + 80px); /* clears the + button */
 }
+#app > * { flex-shrink: 0; }
 #app[hidden] { display: none; }
 
 #list { flex: 1 0 auto; display: flex; flex-direction: column; }

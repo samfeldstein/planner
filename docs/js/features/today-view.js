@@ -422,7 +422,7 @@ export function init({ store, clock }) {
   // unstruck row has a given id (a struck row is a finished snapshot; Upcoming rows are never struck), so that row
   // is the todo wherever a save moved it. Gone (deleted) or hidden (in a collapsed Upcoming): the Upcoming summary
   // if the Edit came from there, else the nearest check-off, as after Tomorrow or Skip. Only an Edit from a focused
-  // row is recorded: on touch nothing had focus, and focus left on a far row would scroll the page on the next render.
+  // row is recorded: on touch nothing had focus, and focus left on a far row would scroll the list on the next render.
   let edited = null; // { id, index }: the index among check-off buttons, -1 from Upcoming
   const sheetEl = document.getElementById('sheet');
   sheetEl?.addEventListener('close', () => {
