@@ -2,7 +2,7 @@
 // todo is only created on Save or Done; Cancel or tapping outside discards it.
 // Nothing is focused on open unless the opener asks (the + button, so the keyboard comes up).
 
-import { addDays, weekday } from '../core/date.js';
+import { addDays, thisWeekend, weekday } from '../core/date.js';
 import { findGroupByName, sortGroups } from '../core/model.js';
 import { editPatch, presetRule, repeatChoice } from '../core/edit.js';
 import { WEEK_ORDER, shortDate, weekdayName } from '../ui/format.js';
@@ -56,6 +56,7 @@ export function init({ store, clock }) {
     const which = radio('due');
     if (which === 'today') return today;
     if (which === 'tomorrow') return addDays(today, 1);
+    if (which === 'weekend') return thisWeekend(today);
     return dateInput.value || today;
   }
 
@@ -126,6 +127,7 @@ export function init({ store, clock }) {
     priorityEl.checked = todo.priority === 1;
     if (todo.due === today) setRadio('due', 'today');
     else if (todo.due === addDays(today, 1)) setRadio('due', 'tomorrow');
+    else if (todo.due === thisWeekend(today)) setRadio('due', 'weekend');
     else { setRadio('due', 'date'); setDate(todo.due); }
     setRadio('repeat', repeatChoice(todo.recur));
     for (const b of weekdayBoxes()) b.checked = todo.recur?.weekdays?.includes(Number(b.value)) ?? false;

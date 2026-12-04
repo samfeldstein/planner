@@ -73,3 +73,14 @@ test('todayLocal advances by exactly one day across 30-minute steps over DST cha
     }
   }
 });
+
+test('thisWeekend: the coming Saturday, or today on a weekend', async () => {
+  const { thisWeekend } = await import('../src/js/core/date.js');
+  // 2026-11-30 is a Monday.
+  const want = { '2026-11-30': '2026-12-05', '2026-12-01': '2026-12-05', '2026-12-02': '2026-12-05',
+    '2026-12-03': '2026-12-05', '2026-12-04': '2026-12-05', '2026-12-05': '2026-12-05', '2026-12-06': '2026-12-06' };
+  for (const [day, sat] of Object.entries(want)) assert.equal(thisWeekend(day), sat, day);
+  assert.equal(thisWeekend('2026-12-28'), '2027-01-02'); // across a year
+  assert.equal(thisWeekend('2027-02-25'), '2027-02-27'); // February
+  assert.equal(thisWeekend('2027-03-01'), '2027-03-06'); // across a month
+});
