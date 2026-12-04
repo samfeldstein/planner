@@ -19,6 +19,9 @@ export const weekday = (s) => {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 };
 
+// The "This weekend" date: s itself on Saturday or Sunday, else the coming Saturday.
+export const thisWeekend = (s) => (weekday(s) === 0 ? s : addDays(s, 6 - weekday(s)));
+
 export const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 
 export const clampDay = (y, m, d) => fmt(y, m, Math.min(d, daysInMonth(y, m)));
