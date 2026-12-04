@@ -6,11 +6,11 @@ What got done, and why, is in git history (`git log`; the 2026-12-02 batch is th
 
 **Claude's next steps, in order:**
 1. Top strip (To do, 2026-11-30; tracker next step): first find the cause. The temporary line is in (Options › App, "Top inset …, strip …, home screen …"; `showInset` in `src/js/features/updates.js`, committed 2026-12-03, not yet released). Next: release, Sam reads the line on the phone from the home-screen app and says his iOS version, then plan the fix and remove the line. Lead, from research and unchecked on the phone: WebKit bug 301994 reports a system frosted bar at the top of home-screen apps in iOS 26 that no page element can cover (fixed in 26.2, back in 26.5.2 and 27.x), and the inset reading 0 in home-screen apps from 26.1 (then the strip is only 12px). It's a different cause from the Options band, which was fixed by giving Options' `::backdrop` the page colour.
-2. "This weekend" date shortcut (To do, 2026-12-01). Independent of item 1; can run in a parallel session.
+2. Release, then Sam tries the "This weekend" chip (built 2026-12-03, not yet released): it sets the coming Saturday; on Saturday or Sunday it means today. The chips now wrap to two rows on a phone.
 
 **Waiting on Sam:** nothing. Sam skipped the remaining phone checks (2026-12-02) and will report problems as he uses the app.
 
-**Follow-ups, small (pre-existing, from the 2026-12-02 reviews; not reachable in the UI as far as checked):** `deleteGroup` copies its todos before its commit, so a todo action on one of them landing just before is saved over; `replaceAll` (import) isn't in the group queue, so a group action still saving when an import lands puts its old group back. Old plan `plans/mobile-ux.md` says the sheet lists groups A to Z; it's the saved order. An older release would reject a backup holding a group named "Other" (matters only on a rollback). With Upcoming off, a todo saved for later gives no sign it was saved (by design; Sam may want one).
+**Follow-ups, small (pre-existing, from the 2026-12-02 reviews; not reachable in the UI as far as checked):** `deleteGroup` copies its todos before its commit, so a todo action on one of them landing just before is saved over; `replaceAll` (import) isn't in the group queue, so a group action still saving when an import lands puts its old group back. Old plan `plans/mobile-ux.md` says the sheet lists groups A to Z; it's the saved order. An older release would reject a backup holding a group named "Other" (matters only on a rollback). With Upcoming off, a todo saved for later gives no sign it was saved (by design; Sam may want one). With Weekly or Weekdays repeat ticked, a due chip (This weekend included) snaps to the ticked weekday, not the chip's date.
 
 **New-group flow:** option A is enough for now (Sam, 2026-12-02). Left open, if it comes back: getting to "New group…" means scrolling the wheel past every group; groups can only be made while saving a todo, not from Options; the new group shows nowhere until Save. Options B (type-to-search) and C (chips plus an Options add) remain.
 
@@ -41,4 +41,3 @@ None.
 ## To do
 
 - [ ] The top strip's upper edge is still see-through: content scrolled up shows through it blurred, with a bar across it. Make the whole strip solid, and the same on every screen (Sam, Apple Note, 2026-11-30). See Next 1.
-- [ ] A "This weekend" date shortcut next to Today and Tomorrow (Sam, Apple Note, 2026-12-01).

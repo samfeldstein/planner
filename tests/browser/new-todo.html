@@ -121,38 +121,46 @@ async function run() {
   await wait(100);
   check(doc.activeElement === doc.querySelector('#list .upcoming summary'), `focus after the last Tomorrow is on ${doc.activeElement?.className || doc.activeElement?.tagName}, not the Upcoming summary`);
 
-  // 7. This weekend: on a Wednesday it saves the coming Saturday, and reopening selects it;
-  // on a Sunday it saves that Sunday, and reopening selects Today. Runs last: moving the clock re-renders the list.
+  // 7. This weekend saves the coming Saturday (reopening a Wednesday's selects This weekend, a Friday's Tomorrow);
+  // on Saturday or Sunday it saves today, and reopening selects Today. Runs last: moving the clock re-renders the list.
   const Real = win.Date;
+  const iso = (e) => `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}`;
+  // Moves the frame's clock to the next `dow` (0 = Sunday) by calendar days, so a DST change can't shift the weekday.
   const shiftTo = (dow) => {
-    const days = (dow - new Real().getDay() + 7) % 7;
+    const now = new Real();
+    const days = (dow - now.getDay() + 7) % 7;
+    const target = new Real(now.getFullYear(), now.getMonth(), now.getDate() + days, now.getHours(), now.getMinutes(), now.getSeconds());
+    const offset = target - now;
     win.Date = class extends Real {
-      constructor(...a) { if (a.length) super(...a); else super(Real.now() + days * 864e5); }
-      static now() { return Real.now() + days * 864e5; }
+      constructor(...a) { if (a.length) super(...a); else super(Real.now() + offset); }
+      static now() { return Real.now() + offset; }
     };
     win.dispatchEvent(new win.Event('focus'));
-    const d = new Real(Real.now() + days * 864e5);
-    return (plus) => { const e = new Real(d.getFullYear(), d.getMonth(), d.getDate() + plus); return `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}`; };
+    return (plus) => iso(new Real(target.getFullYear(), target.getMonth(), target.getDate() + plus));
   };
-  for (const [dow, plus, reopened, name] of [[3, 3, 'weekend', 'Wednesday'], [0, 0, 'today', 'Sunday']]) {
-    const day = shiftTo(dow);
-    await wait(100);
-    $('addBtn').click();
-    if (!await until(() => sheet.open, `the sheet on a ${name}`)) return;
-    $('todoText').textContent = `Weekend ${name}`;
-    doc.querySelector('input[name="due"][value="weekend"]').click();
-    $('submitBtn').click();
-    const saved = await until(async () => (await todos()).find((t) => t.title === `Weekend ${name}`), `the ${name} weekend todo`);
-    check(saved?.due === day(plus), `This weekend on a ${name} saved ${saved?.due}, not ${day(plus)}`);
-    await until(() => !sheet.open, 'the sheet to close');
-    doc.dispatchEvent(new win.CustomEvent('planner:edit', { detail: { id: saved?.id } }));
-    if (!await until(() => sheet.open, `the ${name} edit sheet`)) return;
-    const picked = doc.querySelector('input[name="due"]:checked')?.value;
-    check(picked === reopened, `reopening the ${name} weekend todo selects ${picked}, not ${reopened}`);
-    $('sheetDone').click();
-    await until(() => !sheet.open, 'the edit sheet to close');
+  try {
+    for (const [dow, plus, reopened, name] of [[3, 3, 'weekend', 'Wednesday'], [5, 1, 'tomorrow', 'Friday'],
+      [6, 0, 'today', 'Saturday'], [0, 0, 'today', 'Sunday']]) {
+      const day = shiftTo(dow);
+      await wait(100);
+      $('addBtn').click();
+      if (!await until(() => sheet.open, `the sheet on a ${name}`)) return;
+      $('todoText').textContent = `Weekend ${name}`;
+      doc.querySelector('input[name="due"][value="weekend"]').click();
+      $('submitBtn').click();
+      const saved = await until(async () => (await todos()).find((t) => t.title === `Weekend ${name}`), `the ${name} weekend todo`);
+      check(saved?.due === day(plus), `This weekend on a ${name} saved ${saved?.due}, not ${day(plus)}`);
+      await until(() => !sheet.open, 'the sheet to close');
+      doc.dispatchEvent(new win.CustomEvent('planner:edit', { detail: { id: saved?.id } }));
+      if (!await until(() => sheet.open, `the ${name} edit sheet`)) return;
+      const picked = doc.querySelector('input[name="due"]:checked')?.value;
+      check(picked === reopened, `reopening the ${name} weekend todo selects ${picked}, not ${reopened}`);
+      $('sheetDone').click();
+      await until(() => !sheet.open, 'the edit sheet to close');
+    }
+  } finally {
+    win.Date = Real;
   }
-  win.Date = Real;
 }
 
 try {
