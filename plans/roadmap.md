@@ -4,7 +4,7 @@ What got done, and why, is in git history (`git log`; the 2026-12-02 batch is th
 
 ## Next (2026-12-03, orchestrator)
 
-Nothing queued. The 2026-12-03 work is done: the top strip (WebKit bug 301994 makes the top inset read 0 on Sam's iOS 27.0.1, so the main list now scrolls inside its own opaque box like the dialogs; Sam checked it on the phone 2026-12-03, all good) and the "This weekend" chip (coming Saturday; today on a weekend). Known loss: tapping the status bar may no longer scroll the list to the top.
+Nothing queued; the planner is paused in the tracker. If Sam picks it up again, the next batch (one session) is the small follow-ups below (`deleteGroup` copying its todos early, `replaceAll` outside the group queue), each with a test. Pushed 2026-12-03, session 46. The 2026-12-03 work is done: the top strip (WebKit bug 301994 makes the top inset read 0 on Sam's iOS 27.0.1, so the main list now scrolls inside its own opaque box like the dialogs; Sam checked it on the phone 2026-12-03, all good) and the "This weekend" chip (coming Saturday; today on a weekend). Known loss: tapping the status bar may no longer scroll the list to the top.
 
 **Waiting on Sam:** nothing. He reports problems as he uses the app.
 
