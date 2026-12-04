@@ -1,14 +1,12 @@
 # Roadmap
 
-What got done, and why, is in git history (`git log`; the 2026-12-02 batch is the merge "Merge planner fix batch"). Released fa9472f76f, 2026-12-03 (scroll-box top strip fix; 3db6a25701 before it had the This weekend chip). The app is pushed; the last roadmap commits wait on Sam's push at wrap-up.
+What got done, and why, is in git history (`git log`; the 2026-12-02 batch is the merge "Merge planner fix batch"). Released fa9472f76f, 2026-12-03 (scroll-box top strip fix; 3db6a25701 before it had the This weekend chip). The app is pushed; roadmap commits after it wait on Sam's push.
 
-## Next (2026-12-02, orchestrator, session 40)
+## Next (2026-12-03, orchestrator)
 
-**Claude's next steps, in order:**
-1. Top strip: released fa9472f76f 2026-12-03, waiting on Sam's phone check. Cause: on Sam's iOS 27.0.1 home-screen app the top inset reads 0 (Options line: "Top inset 0px, strip 12px, home screen yes"), matching WebKit bug 301994 (https://bugs.webkit.org/show_bug.cgi?id=301994; from iOS 26.1, fixed in 26.2, back on 26.5.2 and 27.x, reopened with no fix date; checked on the bug page). Fix (Sam's point: Options and Edit never showed it): the main list now scrolls inside its own fixed, opaque full-screen box like the dialogs, the 12px strip is gone, and the temporary line is removed. Why the box avoids the frost is unchecked. If the phone still shows it, the bug's comment 20 says the frost shows even with black-translucent, so the page may not remove it fully.
-2. Release, then Sam tries the "This weekend" chip (released 3db6a25701): it sets the coming Saturday; on Saturday or Sunday it means today. The chips now wrap to two rows on a phone.
+Nothing queued. The 2026-12-03 work is done: the top strip (WebKit bug 301994 makes the top inset read 0 on Sam's iOS 27.0.1, so the main list now scrolls inside its own opaque box like the dialogs; Sam checked it on the phone 2026-12-03, all good) and the "This weekend" chip (coming Saturday; today on a weekend). Known loss: tapping the status bar may no longer scroll the list to the top.
 
-**Waiting on Sam:** after the release, on the phone: scroll the list and check the top edge stays solid; check Upcoming sits at the bottom of a short list and the + button clears it at the bottom of a long one; type in Edit, Save, and check the list is where it was. Known loss: tapping the status bar may no longer scroll the list to the top.
+**Waiting on Sam:** nothing. He reports problems as he uses the app.
 
 **Follow-ups, small (pre-existing, from the 2026-12-02 reviews; not reachable in the UI as far as checked):** `deleteGroup` copies its todos before its commit, so a todo action on one of them landing just before is saved over; `replaceAll` (import) isn't in the group queue, so a group action still saving when an import lands puts its old group back. Old plan `plans/mobile-ux.md` says the sheet lists groups A to Z; it's the saved order. An older release would reject a backup holding a group named "Other" (matters only on a rollback). With Upcoming off, a todo saved for later gives no sign it was saved (by design; Sam may want one). With Weekly or Weekdays repeat ticked, a due chip (This weekend included) snaps to the ticked weekday, not the chip's date.
 
@@ -40,4 +38,3 @@ None.
 
 ## To do
 
-- [ ] The top strip's upper edge is still see-through: content scrolled up shows through it blurred, with a bar across it. Make the whole strip solid, and the same on every screen (Sam, Apple Note, 2026-11-30). See Next 1.
