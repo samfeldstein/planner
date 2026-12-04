@@ -44,7 +44,7 @@ Scope: the platform layer for the todos-only iPhone planner. The spec's decision
   - `<meta name="apple-mobile-web-app-status-bar-style" content="default">` (not `black-translucent`, which forces white status-bar text and is unreadable in light mode).
   - Two `theme-color` metas with `media="(prefers-color-scheme: light|dark)"`.
   - Pad the header, the bottom add bar, and toasts with `env(safe-area-inset-*)`; the scrolling list gets `padding-bottom` covering the add bar plus the bottom inset.
-  - Size the app with `100dvh` on a single root container, never on fixed children. Test it; WebKit bugs show standalone + `viewport-fit=cover` misreporting `svh` and `visualViewport.height` by the inset (iOS 18.3 report).
+  - The app is one fixed root container (`#app`, `inset: 0`) that scrolls itself, like the dialogs (2026-12-03: a page that scrolled showed through the status bar on iOS 27, where the top inset reads 0). Test it; WebKit bugs show standalone + `viewport-fit=cover` misreporting `svh` and `visualViewport.height` by the inset (iOS 18.3 report).
   - Bottom add bar above the keyboard: use `visualViewport` resize events; `safe-area-inset-bottom` does not update when the keyboard shows (WebKit bug). Detailed layout belongs to the mobile UX report.
 - **Tradeoff:** `default` status-bar style may not follow dark mode in standalone **(unverified on iOS 26)**. If it shows a white bar in dark mode, switch to `black-translucent` with our own painted top inset in both themes.
 

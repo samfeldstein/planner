@@ -6,7 +6,12 @@
 export function init() {
   const app = document.getElementById('app');
 
-  const sync = () => { app.style.overflowY = document.querySelector('dialog[open]') ? 'hidden' : ''; };
+  // On close, also undo any page scroll iOS leaves after the keyboard (sheet.js), which would shift #app.
+  const sync = () => {
+    const open = Boolean(document.querySelector('dialog[open]'));
+    app.style.overflowY = open ? 'hidden' : '';
+    if (!open && document.scrollingElement.scrollTop) window.scrollTo(0, 0);
+  };
 
   // A dialog with nothing of its own to scroll must not move at all; one that scrolls keeps working.
   // Fields are exempt so caret and selection drags still work.

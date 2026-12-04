@@ -43,6 +43,7 @@
 
 html {
   background: var(--bg);
+  overscroll-behavior-y: none; /* a drag on a short list doesn't bounce the page */
   font-family: var(--hand);
   font-size: 17px;
   line-height: 1.35;
@@ -56,7 +57,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The page's margin rule, behind everything. */
+/* The page's margin rule, for the install gate (#app paints its own). */
 body::before {
   content: "";
   position: fixed;
@@ -115,7 +116,10 @@ button { cursor: pointer; }
   position: fixed;
   inset: 0;
   overflow-y: auto;
+  overflow-x: clip; /* nothing pans sideways under a row swipe */
   overscroll-behavior: contain;
+  /* Opaque, like the dialogs, with the margin rule painted on the box so it stays put while the list scrolls. */
+  background: linear-gradient(var(--margin), var(--margin)) no-repeat var(--margin-x) 0 / 1px 100%, var(--bg);
   display: flex;
   flex-direction: column;
   padding: calc(env(safe-area-inset-top) + 24px) 0

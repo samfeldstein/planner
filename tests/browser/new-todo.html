@@ -109,6 +109,10 @@ async function run() {
   const app = $('app');
   app.scrollTop = 60;
   check(app.scrollTop > 0 && doc.scrollingElement.scrollTop === 0, `long list: #app scrolled to ${app.scrollTop}, the page to ${doc.scrollingElement.scrollTop}`);
+  // At the bottom, the + button still clears Upcoming.
+  app.scrollTop = app.scrollHeight;
+  check(box(doc.querySelector('#list .upcoming summary')).bottom <= box($('addBtn')).top, 'scrolled to the bottom, the + button covers Upcoming');
+  app.scrollTop = 60;
   const kept = app.scrollTop;
   $('addBtn').click();
   if (!await until(() => sheet.open, 'the sheet over a scrolled list')) return;
