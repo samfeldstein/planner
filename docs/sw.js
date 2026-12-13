@@ -4,7 +4,7 @@
 // build.mjs stamps VERSION (a content hash) and ASSETS, so every release changes this file's bytes
 // and installs a fresh cache. Unstamped (dev), ASSETS is empty and this worker does nothing.
 
-const VERSION = 'fa9472f76f';
+const VERSION = '70697eb65c';
 const ASSETS = [
   "css/app.css",
   "fonts/Kalam-Regular.woff2",
