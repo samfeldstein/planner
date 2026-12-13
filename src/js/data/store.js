@@ -53,14 +53,18 @@ export function createStore({
     return todo;
   }
 
-  // Group actions run one at a time: Options doesn't wait for a rename (on change) before a move (on the click
-  // that caused it), and a move that copied the group before the rename landed would save the old name back.
-  let groupQueue = Promise.resolve();
+  // Every action that writes runs one at a time, and reads memory only when its turn comes. Callers don't wait:
+  // Options fires a rename (on change) and a move (on the click that caused it) together, and a todo action can
+  // still be saving when a group delete or an import starts. An action that read memory before an earlier write
+  // landed would save the old record back over it. A failed action doesn't hold up the next.
+  // Only the public actions are queued; the helpers below never await a queued call, or the queue would deadlock.
+  let writeQueue = Promise.resolve();
   const queued = (fn) => (...args) => {
-    const run = groupQueue.then(() => fn(...args));
-    groupQueue = run.catch(() => {});
+    const run = writeQueue.then(() => fn(...args));
+    writeQueue = run.catch(() => {});
     return run;
   };
+  const queuedRestore = queued(restore);
 
   const knownGroup = (id) => (id && groups.has(id) ? id : null);
 
@@ -68,7 +72,7 @@ export function createStore({
     await adapter.commit([put('todos', next)]);
     todos.set(next.id, next);
     emit({ type, ids: [next.id] });
-    return { id: next.id, undo: () => restore(before) };
+    return { id: next.id, undo: () => queuedRestore(before) };
   }
 
   // Put a snapshot back. If its group was deleted meanwhile it comes back ungrouped; a snapshot
@@ -87,7 +91,7 @@ export function createStore({
       await adapter.commit([del('todos', id)]);
       todos.delete(id);
       emit({ type, ids: [id] });
-      return { id, undo: () => restore(before) };
+      return { id, undo: () => queuedRestore(before) };
     }
     return saveTodo({ ...after, updatedAt: iso() }, type, before);
   }
@@ -125,7 +129,7 @@ export function createStore({
     todo: (id) => todos.get(id),
     snapshot: () => ({ todos: [...todos.values()], groups: [...groups.values()] }),
 
-    async addTodo(input) {
+    addTodo: queued(async (input) => {
       if (input.due !== undefined && !isValid(input.due)) throw new Error('Invalid due date');
       const start = input.due ?? today();
       const { recur, due } = schedule(input.recur ?? null, start);
@@ -149,10 +153,10 @@ export function createStore({
       if (!meta.has('firstWriteAt')) meta.set('firstWriteAt', stamp);
       emit({ type: 'add', ids: [todo.id] });
       return { id: todo.id, undo: null };
-    },
+    }),
 
     // Edit-save. Touching the rule or the due date re-anchors a recurring todo from that date.
-    async updateTodo(id, patch) {
+    updateTodo: queued(async (id, patch) => {
       const before = need(todos, id, 'todo');
       const next = normalizeTodo({ ...before, ...patch, id });
       next.groupId = knownGroup(next.groupId);
@@ -166,20 +170,20 @@ export function createStore({
       if (!next.recur) next.lastDone = null;
       next.updatedAt = iso();
       return saveTodo(checked(next), 'edit', before);
-    },
+    }),
 
-    restoreTodo: restore,
-    complete: (id) => transition('complete', id, complete),
-    tomorrow: (id) => transition('tomorrow', id, tomorrow),
-    skip: (id) => transition('skip', id, skip),
+    restoreTodo: queuedRestore,
+    complete: queued((id) => transition('complete', id, complete)),
+    tomorrow: queued((id) => transition('tomorrow', id, tomorrow)),
+    skip: queued((id) => transition('skip', id, skip)),
 
-    async deleteTodo(id) {
+    deleteTodo: queued(async (id) => {
       const before = need(todos, id, 'todo');
       await adapter.commit([del('todos', id)]);
       todos.delete(id);
       emit({ type: 'delete', ids: [id] });
-      return { id, undo: () => restore(before) };
-    },
+      return { id, undo: () => queuedRestore(before) };
+    }),
 
     addGroup: queued(async (name) => {
       const clean = groupName(name);
@@ -232,12 +236,12 @@ export function createStore({
 
     lastBackupAt: () => meta.get('lastBackupAt') ?? null,
 
-    async markBackedUp() {
+    markBackedUp: queued(async () => {
       const value = iso();
       await adapter.commit([put('meta', { key: 'lastBackupAt', value })]);
       meta.set('lastBackupAt', value);
       emit({ type: 'backup', ids: [] });
-    },
+    }),
 
     // Shown after 7 days without a backup. Never on an empty app.
     backupStale() {
@@ -247,7 +251,7 @@ export function createStore({
     },
 
     // `parsed` comes from parseBackup, so it is already validated.
-    async replaceAll(parsed) {
+    replaceAll: queued(async (parsed) => {
       await adapter.replaceAll({
         todos: parsed.todos,
         groups: numberGroups(parsed.groups).groups, // a backup may have groups without an order
@@ -255,6 +259,6 @@ export function createStore({
       });
       load(await adapter.load());
       emit({ type: 'import', ids: [] });
-    },
+    }),
   };
 }

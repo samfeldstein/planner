@@ -357,3 +357,104 @@ test('a failed add changes nothing, and a retry still goes last', async (t) => {
     });
   }
 });
+
+// Makes the adapter apply writes in call order, as IndexedDB runs write transactions, and holds the first write
+// made after this call until release(). Reads wait for earlier writes too.
+function holdNextWrite(adapter) {
+  let release;
+  let chain = new Promise((r) => { release = r; });
+  for (const name of ['commit', 'replaceAll', 'load']) {
+    const fn = adapter[name];
+    adapter[name] = (arg) => {
+      const run = chain.then(() => fn(arg));
+      if (name !== 'load') chain = run.catch(() => {});
+      return run;
+    };
+  }
+  return release;
+}
+
+const settle = () => new Promise((r) => setImmediate(r));
+
+async function groupedTodo() {
+  const env = await makeEnv();
+  const g = await env.store.addGroup('Home');
+  const { id } = await env.store.addTodo({ title: 'Water plants', groupId: g.id });
+  return { env, g, id };
+}
+
+async function bothStores(env, id) {
+  return [env.store.todo(id), (await env.adapter.load()).todos.find((t) => t.id === id)];
+}
+
+test('deleteGroup waits for a todo action still saving, so it does not save over it', async () => {
+  const { env, g, id } = await groupedTodo();
+  const release = holdNextWrite(env.adapter);
+  const moving = env.store.tomorrow(id);
+  const deleting = env.store.deleteGroup(g.id);
+  await settle();
+  release();
+  await Promise.all([moving, deleting]);
+  for (const t of await bothStores(env, id)) {
+    assert.equal(t.due, '2026-11-02');
+    assert.equal(t.groupId, null);
+  }
+});
+
+test('a todo action called while deleteGroup is saving does not write back the deleted group', async () => {
+  const { env, g, id } = await groupedTodo();
+  const release = holdNextWrite(env.adapter);
+  const deleting = env.store.deleteGroup(g.id);
+  await settle(); // its write is out and held before the todo action reads the todo
+  const moving = env.store.tomorrow(id);
+  await settle();
+  release();
+  await Promise.all([moving, deleting]);
+  for (const t of await bothStores(env, id)) {
+    assert.equal(t.due, '2026-11-02');
+    assert.equal(t.groupId, null);
+  }
+});
+
+const backup = {
+  todos: [{ id: 'kept', title: 'Kept', due: '2026-11-01', part: 'morning', groupId: 'g9', priority: 0, recur: null, lastDone: null, createdAt: 'x', updatedAt: 'x' }],
+  groups: [{ id: 'g9', name: 'Imported', createdAt: 'x', order: 1 }],
+  exportedAt: '2026-11-01T00:00:00.000Z',
+};
+
+test('a group action called while an import is saving does not put its old group back', async () => {
+  const { env, g } = await groupedTodo();
+  const release = holdNextWrite(env.adapter);
+  const importing = env.store.replaceAll(backup);
+  const renaming = env.store.renameGroup(g.id, 'Garden');
+  await settle();
+  release();
+  await importing;
+  await assert.rejects(renaming, /No such group/);
+  assert.deepEqual(env.store.groups().map((x) => x.id), ['g9']);
+  assert.deepEqual((await env.adapter.load()).groups.map((x) => x.id), ['g9']);
+});
+
+test('a todo action called while an import is saving does not put its old todo back', async () => {
+  const { env, id } = await groupedTodo();
+  const release = holdNextWrite(env.adapter);
+  const importing = env.store.replaceAll(backup);
+  const moving = env.store.tomorrow(id);
+  const keptMoving = env.store.tomorrow('kept');
+  await settle();
+  release();
+  await importing;
+  await assert.rejects(moving, /No such todo/);
+  await keptMoving;
+  assert.deepEqual((await env.adapter.load()).todos.map((t) => t.id), ['kept']);
+  assert.equal(env.store.todo('kept').due, '2026-11-02');
+});
+
+test('a failed write does not block the writes queued behind it', async () => {
+  const { env, g, id } = await groupedTodo();
+  env.adapter.failNext();
+  await Promise.all([assert.rejects(env.store.tomorrow(id)), env.store.renameGroup(g.id, 'Garden'), env.store.updateTodo(id, { title: 'Water ferns' })]);
+  assert.equal(env.store.groups()[0].name, 'Garden');
+  assert.equal(env.store.todo(id).due, '2026-11-01');
+  assert.equal(env.store.todo(id).title, 'Water ferns');
+});
