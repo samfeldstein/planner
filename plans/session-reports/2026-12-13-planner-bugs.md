@@ -1,6 +1,6 @@
 # Planner bugs: side-session report (2026-12-13)
 
-Wrap-up ran (side-session steps). Branch `claude/amazing-margulis-5e6724`; not merged, not released.
+Wrap-up ran (side-session steps). Branch `claude/amazing-margulis-5e6724`; not merged, not released. Updated after the browser tests ran (see Tests run).
 Commits: 63c77c7 (fix and tests), ce7e60f (per-action race tests), 4cfa29c (roadmap), 25e01a2 (comment), plus this report.
 
 ## What was done
@@ -17,18 +17,14 @@ Each new test failed on the old code for the reason it names. For the per-action
 - Build (me): commit 63c77c7.
 - Cold review 1 (Opus, high, 3 min, full diff d93e6fe..63c77c7): no Important findings. Minor: only `tomorrow` was proven to wait its turn. Fixed in ce7e60f with per-action tests (tests only, so no delta round). Two pre-existing issues went to the roadmap.
 - Docs check (Sonnet, medium, <1 min): only roadmap line 7 was stale. Fixed in 4cfa29c.
-- Wrap-up code review (medium, everything since d93e6fe): 1 comment nit, fixed in 25e01a2. One accepted trade-off: a write that never settles now holds up every later write, not just group writes. Whether WebKit can actually leave an IndexedDB transaction hanging is unchecked; it's noted in the roadmap. Two pre-existing issues were already logged.
+- Wrap-up code review (medium, everything since d93e6fe): 1 comment nit, fixed in 25e01a2. It also raised a write that never settles holding up the queue. Checked in `src/js/data/db.js`: that isn't reachable (each transaction settles on complete, error, or abort; a blocked open happens only on a version upgrade at launch, before any write is queued). Not tried on the iPhone (unchecked). Two pre-existing issues were already logged.
 
 Rulings: the restoreTodo-after-import case and replaceAll's half-done reload stay as roadmap follow-ups, because they're outside these two bugs.
 
 ## Tests run
 
 - `npm test` unit suite, all 5 time zones: 232 pass, 0 fail (baseline at d93e6fe: 213 pass).
-- `npm run test:browser`: **not run.** Chrome exits with code 21 inside the sandbox. The approvals guard refused it twice: first because "sandbox off" wasn't stated, then by mistaking the worktree path `.claude/worktrees` for `~/.claude`. The orchestrator knows. Run it before releasing:
-
-```bash
-cd /Users/Samfeld/claude/dev/apps/planner/.claude/worktrees/amazing-margulis-5e6724 && npm run test:browser
-```
+- `npm run test:browser` (run by the approvals session, sandbox off, after the guard's worktree-path fix): all 8 pages PASS (checkoff, new-todo, new-group, badge, swipe, rows, upcoming, day-change). Before that, the guard had refused it twice, the second time by mistaking the worktree path for `~/.claude`.
 
 ## Not run here (sandbox)
 
@@ -39,7 +35,7 @@ cd /Users/Samfeld/claude/dev/apps/planner/.claude/worktrees/amazing-margulis-5e6
 
 No tracker commands run (per the brief). Next step line:
 
-`node /Users/Samfeld/claude/tracker/tasks.mjs next planner "Merge claude/amazing-margulis-5e6724, run npm run test:browser, then npm run release" --done "Branch merged to main, browser tests all PASS, release pushed"`
+`node /Users/Samfeld/claude/tracker/tasks.mjs next planner "Merge claude/amazing-margulis-5e6724, then npm run release" --done "Branch merged to main and release pushed"`
 
 (Or `next planner --pause` if Sam wants the release to wait; nothing else is left for Claude on these two bugs.)
 
