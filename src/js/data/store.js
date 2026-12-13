@@ -53,7 +53,7 @@ export function createStore({
     return todo;
   }
 
-  // Every action that writes runs one at a time, and reads memory only when its turn comes. Callers don't wait:
+  // Every action that writes (all of them run after init) runs one at a time, and reads memory only when its turn comes. Callers don't wait:
   // Options fires a rename (on change) and a move (on the click that caused it) together, and a todo action can
   // still be saving when a group delete or an import starts. An action that read memory before an earlier write
   // landed would save the old record back over it. A failed action doesn't hold up the next.
