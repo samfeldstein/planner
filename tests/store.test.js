@@ -358,8 +358,8 @@ test('a failed add changes nothing, and a retry still goes last', async (t) => {
   }
 });
 
-// Makes the adapter apply writes in call order, as IndexedDB runs write transactions, and holds the first write
-// made after this call until release(). Reads wait for earlier writes too.
+// Makes the adapter apply writes in call order, as IndexedDB runs write transactions, and holds every adapter call
+// made after this one until release(). Reads wait for earlier writes too.
 function holdNextWrite(adapter) {
   let release;
   let chain = new Promise((r) => { release = r; });
@@ -376,10 +376,10 @@ function holdNextWrite(adapter) {
 
 const settle = () => new Promise((r) => setImmediate(r));
 
-async function groupedTodo() {
+async function groupedTodo(recur = null) {
   const env = await makeEnv();
   const g = await env.store.addGroup('Home');
-  const { id } = await env.store.addTodo({ title: 'Water plants', groupId: g.id });
+  const { id } = await env.store.addTodo({ title: 'Water plants', groupId: g.id, recur });
   return { env, g, id };
 }
 
@@ -387,32 +387,54 @@ async function bothStores(env, id) {
   return [env.store.todo(id), (await env.adapter.load()).todos.find((t) => t.id === id)];
 }
 
-test('deleteGroup waits for a todo action still saving, so it does not save over it', async () => {
-  const { env, g, id } = await groupedTodo();
-  const release = holdNextWrite(env.adapter);
-  const moving = env.store.tomorrow(id);
-  const deleting = env.store.deleteGroup(g.id);
-  await settle();
-  release();
-  await Promise.all([moving, deleting]);
+// Each todo action, against deleteGroup in both orders (skip on a weekly todo). `run` returns the id to check;
+// `want` checks the record (undefined if gone) in memory and in the adapter.
+const actions = [
+  ['tomorrow', (s, id) => s.tomorrow(id).then(() => id), (t) => assert.equal(t.due, '2026-11-02')],
+  ['skip', (s, id) => s.skip(id).then(() => id), (t) => assert.equal(t.due, '2026-11-09'), rule.weekly(1)],
+  ['complete', (s, id) => s.complete(id).then(() => id), (t) => assert.equal(t, undefined)],
+  ['deleteTodo', (s, id) => s.deleteTodo(id).then(() => id), (t) => assert.equal(t, undefined)],
+  ['updateTodo', (s, id) => s.updateTodo(id, { title: 'Water ferns' }).then(() => id), (t) => assert.equal(t.title, 'Water ferns')],
+  ['restoreTodo', (s, id) => s.restoreTodo({ ...s.todo(id), title: 'Restored' }).then(() => id), (t) => assert.equal(t.title, 'Restored')],
+  ['addTodo', (s, id, g) => s.addTodo({ title: 'New', groupId: g.id }).then((r) => r.id), (t) => assert.equal(t.title, 'New')],
+];
+
+async function checkBoth(env, id, want) {
   for (const t of await bothStores(env, id)) {
-    assert.equal(t.due, '2026-11-02');
-    assert.equal(t.groupId, null);
+    want(t);
+    if (t) assert.equal(t.groupId, null);
+  }
+}
+
+test('deleteGroup waits for a todo action still saving, so it does not save over it', async (t) => {
+  for (const [name, run, want, recur] of actions) {
+    await t.test(name, async () => {
+      const { env, g, id } = await groupedTodo(recur);
+      const release = holdNextWrite(env.adapter);
+      const acting = run(env.store, id, g);
+      await settle();
+      const deleting = env.store.deleteGroup(g.id);
+      await settle();
+      release();
+      const [checkId] = await Promise.all([acting, deleting]);
+      await checkBoth(env, checkId, want);
+    });
   }
 });
 
-test('a todo action called while deleteGroup is saving does not write back the deleted group', async () => {
-  const { env, g, id } = await groupedTodo();
-  const release = holdNextWrite(env.adapter);
-  const deleting = env.store.deleteGroup(g.id);
-  await settle(); // its write is out and held before the todo action reads the todo
-  const moving = env.store.tomorrow(id);
-  await settle();
-  release();
-  await Promise.all([moving, deleting]);
-  for (const t of await bothStores(env, id)) {
-    assert.equal(t.due, '2026-11-02');
-    assert.equal(t.groupId, null);
+test('a todo action called while deleteGroup is saving does not write back the deleted group', async (t) => {
+  for (const [name, run, want, recur] of actions) {
+    await t.test(name, async () => {
+      const { env, g, id } = await groupedTodo(recur);
+      const release = holdNextWrite(env.adapter);
+      const deleting = env.store.deleteGroup(g.id);
+      await settle(); // its write is out and held before the todo action reads the todo
+      const acting = run(env.store, id, g);
+      await settle();
+      release();
+      const [checkId] = await Promise.all([acting, deleting]);
+      await checkBoth(env, checkId, want);
+    });
   }
 });
 
@@ -440,7 +462,8 @@ test('a todo action called while an import is saving does not put its old todo b
   const release = holdNextWrite(env.adapter);
   const importing = env.store.replaceAll(backup);
   const moving = env.store.tomorrow(id);
-  const keptMoving = env.store.tomorrow('kept');
+  const keptMoving = env.store.tomorrow('kept'); // acts on the imported todo
+  keptMoving.catch(() => {}); // checked below, after `moving`
   await settle();
   release();
   await importing;
