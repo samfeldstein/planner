@@ -38,3 +38,5 @@ None.
 
 ## To do
 
+
+- **New-todo sheet, keyboard check mark** (Sam, 2026-12-16; don't build yet): when adding a todo, Sam types the name and taps the keyboard's check mark (return). Today that saves the todo and goes back to the main list. He wants it to only dismiss the keyboard and stay on the sheet, so he can set the other options (group, due, repeat) without the keyboard in the way; Save stays the way to add it.
