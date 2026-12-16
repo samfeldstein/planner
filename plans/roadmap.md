@@ -40,3 +40,4 @@ None.
 
 
 - **New-todo sheet, keyboard check mark** (Sam, 2026-12-16; don't build yet): when adding a todo, Sam types the name and taps the keyboard's check mark (return). Today that saves the todo and goes back to the main list. He wants it to only dismiss the keyboard and stay on the sheet, so he can set the other options (group, due, repeat) without the keyboard in the way; Save stays the way to add it.
+- **Status bar strip dark in light mode** (Sam, 2026-12-16, screenshot from his iPhone; don't build yet): in light mode the strip behind the clock, Wi-Fi and battery shows near-black (looks like the dark theme-color `#14171d`), not the app's light background (`#fbfcfe`). It should match the app background. Leads: the two media-query `theme-color` metas and `apple-mobile-web-app-status-bar-style` in `src/index.html`, and the 2026-12-03 opaque scroll-box change for WebKit bug 301994 (`src/css/app.css`).
