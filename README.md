@@ -16,6 +16,8 @@ Live: https://samfeldstein.github.io/planner/
 | `tools/` | Dev server, icon generator, one-off importer |
 | `plans/`, `design.md` | Design notes |
 
+Open items are [GitHub issues](https://github.com/samfeldstein/planner/issues).
+
 ## Run
 
 ```bash

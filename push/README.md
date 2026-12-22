@@ -31,6 +31,7 @@ Run these from the `push/` folder. Wrangler is fetched by `npx`; nothing is adde
 
 ## Notes
 
+- If Options shows "No morning notification came today", read the logs first (step 3 above).
 - Only Apple push endpoints are accepted (the app is iPhone-only).
 - There's no secret in the app and no rate limit, so anyone who finds the URL could keep posting subscriptions and push your phone out of the list, or use up the free 1,000 KV writes a day. They learn nothing. If it ever happens, add a pairing code.
 - Changing the hour or cron: the hour is sent by the app (`HOUR` in `badge.js`); the cron stays hourly.

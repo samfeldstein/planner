@@ -24,6 +24,7 @@ If Pages already exists, change the source instead (`-X PUT`, same fields).
 
 ## Rules
 
+- **Rolling back:** an older release may reject a backup that holds a group named "Other".
 - **Account hygiene:** every Pages project site on the account shares one origin (`<user>.github.io`), so they share storage. Keep no other untrusted or experimental Pages sites on this account.
 - **No staging site:** it would share the origin. Test locally with `planner-app` or a built copy.
 - **Build fails on purpose** if `src/` holds anything outside the allowlist (see `ALLOWED` in `build.mjs`).
