@@ -26,9 +26,10 @@
   // The todo being edited, or a draft with no id for a new one. A copy, not the store's record: its due is the date the
   // list shows (a missed daily reads as today), so the sheet opens on that date and a save compares against it.
   let editing = null;
-  // The weekday the sheet ticked itself (Weekly with no day ticked gets the due date's), or null. While it is the only
-  // one ticked it follows the date. Days the user ticked, and a todo's own saved days, never move.
-  let autoDay = null;
+  // Whether the ticked weekdays are the user's or the todo's own. While they aren't, the sheet ticks the due date's
+  // weekday itself and that tick follows the date. One rule sets it, so a tap changes only the box tapped: see
+  // onFormChange. (Two finer rules were tried and each got some order of taps wrong.)
+  let daysTouched = false;
 
   let isNew = $state(false);
   let dateText = $state('Date…');
@@ -68,15 +69,9 @@
 
   function refreshRepeat() {
     repeat = radio('repeat');
-    if (repeat !== 'weekly') return;
-    const ticked = weekdayBoxes().filter((b) => b.checked).map((b) => Number(b.value));
-    // Anything but the sheet's own tick alone is the user's or the todo's, and stands.
-    if (ticked.length && !(ticked.length === 1 && ticked[0] === autoDay)) return;
+    if (repeat !== 'weekly' || daysTouched) return;
     const day = weekday(dueValue());
     for (const b of weekdayBoxes()) b.checked = Number(b.value) === day;
-    // Ticked back to exactly what the todo has saved, the day is the todo's own again, whatever taps led here.
-    const saved = editing?.recur?.weekdays ?? [];
-    autoDay = saved.length === 1 && saved[0] === day ? null : day;
   }
 
   // Every error reset also clears the group name field's invalid mark (set only for "Name the group."). Always a new
@@ -96,7 +91,7 @@
     const todo = { ...stored, due: effectiveDue(stored, today) };
     editing = todo;
     isNew = !todo.id;
-    autoDay = null;
+    daysTouched = Boolean(todo.recur?.weekdays?.length);
     form.reset();
     showError('');
     fields.newGroup.value = '';
@@ -211,9 +206,9 @@
   }
 
   function onFormChange(e) {
-    // The sheet's own tick unticked while other days stay ticked: it is gone, and ticking that day again makes it the
-    // user's. Unticked as the last one, the sheet ticks it again (refreshRepeat) and it is still the sheet's.
-    if (e.target.name === 'weekday' && Number(e.target.value) === autoDay && weekdayBoxes().some((b) => b.checked)) autoDay = null;
+    // After a tap that leaves a box ticked, every ticked day is the user's, the sheet's earlier tick included. With
+    // the last one unticked none is, so the sheet ticks the date's weekday again; that goes for a todo's saved day too.
+    if (e.target.name === 'weekday') daysTouched = weekdayBoxes().some((b) => b.checked);
     if (e.target.name === 'due' || e.target.name === 'repeat' || e.target.name === 'weekday') refreshRepeat();
   }
 

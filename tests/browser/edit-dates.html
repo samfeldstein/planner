@@ -5,9 +5,10 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // The edit sheet's dates and repeat days (issue 16).
-// A. Weekly ticks the due date's weekday for you, and that tick follows the date (picked or from a chip) while it is
-//    the only day ticked. Days the user ticked never move. Nor do a todo's own saved days: with every box unticked the
-//    sheet ticks the date's weekday, and when that is just what the todo has saved it is the todo's own again.
+// A. Weekly ticks the due date's weekday for you, and that tick follows the date (picked or from a chip). One rule
+//    decides whose the ticked days are: after any tap on a weekday box that leaves a box ticked, and on a todo opened
+//    with saved days, they are the user's and never move, and a tap changes only the box tapped. After a tap that
+//    leaves none ticked, the sheet ticks the date's weekday and that tick follows the date again.
 // B. A missed daily todo opens with the date the list shows (today), not its old stored date, and a save still sends
 //    only what changed.
 import { createIdbAdapter } from '../../src/js/data/db.js';
@@ -38,7 +39,6 @@ async function run() {
   await adapter.commit([
     seed('weekly', 'Existing weekly', day(3), { freq: 'weekly', weekdays: [weekday(day(3))] }),
     seed('own', 'Weekly on its own day', day(2), { freq: 'weekly', weekdays: [weekday(day(2))] }),
-    seed('own2', 'Weekly on its own day, taps in another order', day(2), { freq: 'weekly', weekdays: [weekday(day(2))] }),
     seed('missed', 'Missed daily', day(-4), { freq: 'daily' }),
     { store: 'meta', type: 'put', value: { key: 'firstWriteAt', value: stamp } },
   ]);
@@ -99,16 +99,42 @@ async function run() {
   const kept = await until(() => saved((t) => t.id === 'weekly' && t.due === day(5)), 'the existing weekly todo to save its new date');
   check(kept?.recur?.weekdays?.join() === days(day(3)), `A3: saved weekdays ${kept?.recur?.weekdays}, not ${days(day(3))}`);
 
-  // A5. The todo's only day is also its date's weekday. A tap on that box unticks it and the sheet ticks it again at
-  // once, so nothing looks different, and it is still the todo's own: a new date leaves it.
+  // A3 again: opened after a new sheet whose tick was the sheet's own, the todo still shows its saved day, which by
+  // now is not its date's weekday.
+  if (!await openNew()) return;
+  pick('repeat', 'weekly');
+  if (!await cancel()) return;
+  if (!await openFor('weekly')) return;
+  check(ticked() === days(day(3)), `A3: reopened after a new sheet, the todo shows ${ticked()}, not its saved ${days(day(3))}`);
+
+  // A11. Its saved day unticked, none is left, so the sheet ticks the date's weekday and that tick follows the date,
+  // also when the date passes over the day the todo has saved.
+  pick('weekday', weekday(day(3)));
+  check(ticked() === days(day(5)), `A11: with the saved day unticked the sheet ticked ${ticked()}, not the date's ${days(day(5))}`);
+  pickDate(day(3));
+  pickDate(day(6));
+  check(ticked() === days(day(6)), `A11: the sheet's tick stuck on ${ticked()} after the date passed over the saved day`);
+  if (!await cancel()) return;
+
+  // A5. The same on a todo whose only day is its date's weekday: a tap on that box leaves none ticked, the sheet
+  // ticks it again at once, and from then on it is the sheet's tick and follows the date. (The box looks untouched, so
+  // a stray tap hands the day to the sheet: accepted, the sheet shows the day move.)
   if (!await openFor('own')) return;
   pick('weekday', weekday(day(2)));
   check(ticked() === days(day(2)), `A5: after a tap on its only ticked box the todo shows ${ticked()}, not ${days(day(2))}`);
   pickDate(day(6));
-  check(ticked() === days(day(2)), `A5: a new date moved the todo's own weekday to ${ticked()} after a tap that changed nothing`);
-  if (!await save()) return;
-  const own = await until(() => saved((t) => t.id === 'own' && t.due === day(6)), 'the todo to save its new date');
-  check(own?.recur?.weekdays?.join() === days(day(2)), `A5: saved weekdays ${own?.recur?.weekdays}, not ${days(day(2))}`);
+  check(ticked() === days(day(6)), `A5: with every box unticked the tick did not follow the date: ${ticked()}`);
+  if (!await cancel()) return;
+
+  // A10. And whatever the order of the taps that left none ticked.
+  if (!await openFor('own')) return;
+  pick('weekday', weekday(day(1)));
+  pick('weekday', weekday(day(2)));
+  pick('weekday', weekday(day(1)));
+  check(ticked() === days(day(2)), `A10: with every box unticked the todo shows ${ticked()}, not the date's ${days(day(2))}`);
+  pickDate(day(6));
+  check(ticked() === days(day(6)), `A10: with every box unticked the tick did not follow the date: ${ticked()}`);
+  if (!await cancel()) return;
 
   // A6. The same tap on a new todo: the tick was the sheet's and still is, so it follows the date.
   if (!await openNew()) return;
@@ -119,25 +145,20 @@ async function run() {
   check(ticked() === days(day(3)), `A6: the sheet's own tick stopped following the date after a tap that changed nothing: ${ticked()}`);
   if (!await cancel()) return;
 
-  // A7. A day ticked and unticked again leaves only the sheet's tick, which follows the date as before.
+  // A7. Once the user has ticked a day, every ticked day is theirs, the sheet's first tick too: it stays when the
+  // other day is unticked again and the date changes.
   if (!await openNew()) return;
   pick('repeat', 'weekly');
   pick('weekday', weekday(day(1)));
   pick('weekday', weekday(day(1)));
   check(ticked() === days(today), `A7: after ticking and unticking another day: ${ticked()}`);
   pickDate(day(3));
-  check(ticked() === days(day(3)), `A7: the sheet's own tick stopped following the date after another day was ticked and unticked: ${ticked()}`);
-  if (!await cancel()) return;
-
-  // A8. The same, with a tap on the sheet's tick as well: still the sheet's, still follows.
-  if (!await openNew()) return;
-  pick('repeat', 'weekly');
-  pick('weekday', weekday(day(1)));
-  pick('weekday', weekday(day(1)));
+  check(ticked() === days(today), `A7: a new date moved a day the user had left ticked: ${ticked()}`);
+  // A8. One more tap, on that last box, leaves none: the sheet's tick is back, on the new date's weekday, and follows.
   pick('weekday', weekday(today));
-  check(ticked() === days(today), `A8: after a tap on the sheet's own tick: ${ticked()}`);
-  pickDate(day(3));
-  check(ticked() === days(day(3)), `A8: the sheet's own tick is stuck on ${ticked()}, not the new date's ${days(day(3))}`);
+  check(ticked() === days(day(3)), `A8: with every box unticked the sheet ticked ${ticked()}, not the date's ${days(day(3))}`);
+  pickDate(day(4));
+  check(ticked() === days(day(4)), `A8: the sheet's own tick is stuck on ${ticked()}, not the new date's ${days(day(4))}`);
   if (!await cancel()) return;
 
   // A9. A day the user ticked doesn't become the sheet's by landing on the date: it stays when the date moves on.
@@ -151,15 +172,26 @@ async function run() {
   check(ticked() === days(day(3)), `A9: the user's own day moved to ${ticked()} after the date passed over it`);
   if (!await cancel()) return;
 
-  // A10. The todo's own day again, unticked last after another day came and went. The boxes end as the todo was saved,
-  // so they are the todo's own whatever the order of the taps.
-  if (!await openFor('own2')) return;
-  pick('weekday', weekday(day(1)));
+  // A12. A tap changes only the box tapped. The date moved while two days were ticked; unticking the user's day leaves
+  // the first one where it was.
+  if (!await openNew()) return;
+  pick('repeat', 'weekly');
   pick('weekday', weekday(day(2)));
+  pickDate(day(2));
+  check(ticked() === days(today, day(2)), `A12: a new date moved the ticked weekdays to ${ticked()}`);
+  pick('weekday', weekday(day(2)));
+  check(ticked() === days(today), `A12: unticking one day left ${ticked()} ticked, not ${days(today)}`);
+  if (!await cancel()) return;
+
+  // A13. The sheet's tick unticked and ticked again by hand, with another day ticked meanwhile, is the user's.
+  if (!await openNew()) return;
+  pick('repeat', 'weekly');
   pick('weekday', weekday(day(1)));
-  check(ticked() === days(day(2)), `A10: with every box unticked the todo shows ${ticked()}, not ${days(day(2))}`);
-  pickDate(day(6));
-  check(ticked() === days(day(2)), `A10: a new date moved the todo's own weekday to ${ticked()}`);
+  pick('weekday', weekday(today));
+  pick('weekday', weekday(today));
+  pick('weekday', weekday(day(1)));
+  pickDate(day(3));
+  check(ticked() === days(today), `A13: a day the user ticked by hand moved with the date: ${ticked()}`);
   if (!await cancel()) return;
 
   // A2. Weekdays the user ticked stay; once none is left, the sheet's own tick is back and follows the date again.
