@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DELETE, anchorRule, complete, effectiveDue, firstOnOrAfter, isInToday, isOverdue, nextAfter, schedule, skip, tomorrow,
+  DELETE, anchorRule, complete, effectiveDue, isInToday, isOverdue, nextAfter, schedule, skip, tomorrow,
 } from '../src/js/core/recur.js';
 
 const daily = { freq: 'daily' };
@@ -19,7 +19,7 @@ const chain = (rule, start, n) => {
 
 test('yearly Feb 29 clamps and returns (cases 12-14)', () => {
   assert.deepEqual(chain(yearly(2, 29), '2028-02-29', 4), ['2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29']);
-  assert.equal(firstOnOrAfter(yearly(2, 29), '2027-01-10'), '2027-02-28');
+  assert.equal(nextAfter(yearly(2, 29), '2027-01-10'), '2027-02-28');
   assert.equal(complete(todo(yearly(2, 29), '2027-02-28'), '2027-03-01').due, '2028-02-29');
 });
 
@@ -42,7 +42,6 @@ test('weekly (cases 25-31)', () => {
   assert.equal(skip(todo(weekly(1, 3, 5), '2026-11-02'), '2026-11-04').due, '2026-11-04');
   assert.equal(skip(todo(weekly(1, 3, 5), '2026-11-02'), '2026-11-05').due, '2026-11-06');
   assert.equal(nextAfter(weekly(0), '2026-12-27'), '2027-01-03');
-  assert.equal(schedule(weekly(1), '2026-11-04').due, '2026-11-09'); // Wed -> next Mon
   const all7 = todo(weekly(0, 1, 2, 3, 4, 5, 6), '2026-11-01');
   assert.equal(isOverdue(all7, '2026-11-03'), true); // not daily, so it can be overdue
 });
@@ -104,6 +103,8 @@ test('schedule and anchorRule', () => {
   assert.deepEqual(anchorRule(yearly(1, 1), '2028-02-29'), yearly(2, 29));
   assert.deepEqual(anchorRule(weekly(3, 1, 3), '2026-11-01'), weekly(1, 3));
   assert.deepEqual(schedule(yearly(1, 1), '2027-01-10').recur, yearly(1, 10));
+  // The chosen date wins even when it isn't one of the repeat days (issue 6): Wed stays, though only Mon is ticked.
+  assert.deepEqual(schedule(weekly(1), '2026-11-04'), { recur: weekly(1), due: '2026-11-04' });
 });
 
 test('transitions do not mutate the input', () => {
@@ -118,7 +119,6 @@ const every = (n, unit) => ({ freq: 'interval', n, unit });
 test('interval repeats count from the day it was finished', () => {
   assert.equal(nextAfter(every(14, 'days'), '2026-11-01'), '2026-11-15');
   assert.equal(nextAfter(every(2, 'weeks'), '2026-11-01'), '2026-11-15');
-  assert.equal(firstOnOrAfter(every(2, 'weeks'), '2026-11-01'), '2026-11-01');
   assert.equal(schedule(every(28, 'days'), '2026-11-01').due, '2026-11-01');
   assert.equal(complete(todo(every(14, 'days'), '2026-11-01'), '2026-11-01').due, '2026-11-15');
   assert.equal(complete(todo(every(14, 'days'), '2026-10-20'), '2026-11-01').due, '2026-11-15');
