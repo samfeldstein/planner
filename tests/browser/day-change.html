@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Focus at a day change</title>
+<title>A day change: focus, and an open edit sheet</title>
 <pre id="out">running…</pre>
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
@@ -9,7 +9,7 @@
 // An edit sheet left open over midnight: the weekday it ticks itself moves with the date its chip now means (issue 23).
 // The frame's clock reads the frame's Date, shifted by whole days.
 import { createIdbAdapter } from '../../src/js/data/db.js';
-import { addDays, thisWeekend, todayLocal, weekday } from '../../src/js/core/date.js';
+import { addDays, todayLocal, weekday } from '../../src/js/core/date.js';
 
 const failures = [];
 const check = (ok, what) => { if (!ok) failures.push(what); };
@@ -148,7 +148,7 @@ async function run() {
   await reset();
   const ownDay = weekday(addDays(today, 3));
   await createIdbAdapter().commit([
-    todo('own', 'Weekly, due on its own day', addDays(today, 3), { recur: { freq: 'weekly', weekdays: [ownDay] } }),
+    todo('own', 'Weekly, due on another day', addDays(today, 4), { recur: { freq: 'weekly', weekdays: [ownDay] } }),
     todo('once', 'Once only', today),
   ]);
   await load();
@@ -202,10 +202,11 @@ async function run() {
     ['This weekend, Saturday night', { start: saturday, tap: () => { pick('due', 'weekend'); weekly(); }, before: '6', after: '0', due: addDays(today, saturday + 1) }],
     ['This weekend, Sunday night', { start: saturday + 1, tap: () => { pick('due', 'weekend'); weekly(); }, before: '0', after: '6', due: addDays(today, saturday + 7) }],
     ['Every box unticked', { tap: () => { weekly(); pick('weekday', weekday(today)); }, before: days(weekday(today)), after: days(weekday(next)), due: next }],
+    // The date moving on an existing todo is issue 27; what this checks is that the weekday goes with it.
     ['A once-only todo made weekly', { id: 'once', tap: weekly, before: days(weekday(today)), after: days(weekday(next)), due: next }],
     ['A day the user ticked', { tap: () => { weekly(); pick('weekday', ownDay); }, before: days(weekday(today), ownDay), after: days(weekday(today), ownDay), due: next }],
     ['A picked date', { tap: () => { weekly(); pickDate(picked); }, before: days(weekday(picked)), after: days(weekday(picked)), due: picked }],
-    ['A saved day', { id: 'own', before: days(ownDay), after: days(ownDay), due: addDays(today, 3) }],
+    ['A saved day', { id: 'own', before: days(ownDay), after: days(ownDay), due: addDays(today, 4) }],
   ];
   for (const [title, opts] of cases) if (!await overnight(title, opts)) return;
 }
