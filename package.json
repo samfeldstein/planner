@@ -10,7 +10,7 @@
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "test": "for tz in UTC America/New_York Europe/Berlin America/Santiago Australia/Lord_Howe; do echo \"TZ=$tz\"; TZ=$tz node --test tests/*.test.js || exit 1; done; npm run test:build",
     "test:build": "npm run build && node tools/check-build.mjs",
-    "test:browser": "npm run build && for page in checkoff new-todo new-group badge swipe rows upcoming day-change; do node tools/browser-test.mjs $page.html || exit 1; done"
+    "test:browser": "npm run build && for page in checkoff new-todo new-group badge swipe rows upcoming day-change options boot-fail; do node tools/browser-test.mjs $page.html || exit 1; done"
   },
   "devDependencies": {
     "@astrojs/svelte": "9.1.7",
