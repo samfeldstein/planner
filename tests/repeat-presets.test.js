@@ -32,7 +32,8 @@ test('weekdays skips the weekend, weekends skips the week', () => {
   const we = presetRule('weekends');
   assert.equal(nextAfter(we, '2026-11-07'), '2026-11-08'); // Sat -> Sun
   assert.equal(nextAfter(we, '2026-11-08'), '2026-11-14'); // Sun -> Sat
-  assert.equal(schedule(we, '2026-11-09').due, '2026-11-14'); // set up on a Monday
+  assert.equal(schedule(we, '2026-11-09').due, '2026-11-09'); // due on a Monday first, then weekends
+  assert.equal(nextAfter(we, '2026-11-09'), '2026-11-14');
 });
 
 test('choosing the preset for a matching weekly rule changes nothing', () => {

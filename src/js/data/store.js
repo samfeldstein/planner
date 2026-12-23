@@ -155,7 +155,7 @@ export function createStore({
       return { id: todo.id, undo: null };
     }),
 
-    // Edit-save. Touching the rule or the due date re-anchors a recurring todo from that date.
+    // Edit-save. Touching the rule or the due date re-anchors a recurring todo from that date, which is kept.
     updateTodo: queued(async (id, patch) => {
       const before = need(todos, id, 'todo');
       const next = normalizeTodo({ ...before, ...patch, id });

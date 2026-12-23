@@ -344,7 +344,7 @@ Run the `core` suite under `TZ=America/New_York`, `TZ=Europe/Berlin`, `TZ=Americ
 26. Weekly `[1, 3, 5]` overdue from Mon and completed Thu gives Fri.
 27. Skip on that same item: on Wed it gives today (Wed); on Thu it gives Fri.
 28. Weekly `[0]` (Sun) across a year end: 2026-12-27 goes to 2027-01-03.
-29. Weekly created on a day not in `weekdays` gets the next matching day as its first due date.
+29. Weekly created on a day not in `weekdays` gets the next matching day as its first due date. (Reversed 2026-12-23, issue 6: the chosen date is kept, on create and on edit, and the weekdays apply after it. `firstOnOrAfter` above is gone.)
 30. Weekly with all 7 days can show overdue (it isn't daily). Document this as intended.
 31. Empty `weekdays` is rejected by `validate`.
 

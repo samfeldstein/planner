@@ -22,10 +22,25 @@ test('addTodo rejects bad input and writes nothing', async () => {
   assert.equal(store.todos().length, 0);
 });
 
-test('weekly todo created off-schedule starts on the next matching day (case 29)', async () => {
-  const { store } = await makeEnv('2026-11-04'); // Wed
-  const { id } = await store.addTodo({ title: 'Gym', recur: rule.weekly(1) });
-  assert.equal(store.todo(id).due, '2026-11-09');
+test('a new weekly todo is first due on the date picked, then on its repeat days (issue 6)', async () => {
+  const env = await makeEnv('2026-11-03'); // Tue
+  const { store } = env;
+  const { id } = await store.addTodo({ title: 'Take out the trash', due: '2026-11-03', recur: rule.weekly(3) });
+  assert.equal(store.todo(id).due, '2026-11-03');
+  await store.complete(id);
+  assert.equal(store.todo(id).due, '2026-11-04'); // Wed
+  env.day = '2026-11-04';
+  await store.complete(id);
+  assert.equal(store.todo(id).due, '2026-11-11');
+});
+
+test('skipping an off-schedule first date goes to the next repeat day; undo puts the picked date back', async () => {
+  const { store } = await makeEnv('2026-11-03'); // Tue
+  const { id } = await store.addTodo({ title: 'Trash', due: '2026-11-06', recur: rule.weekly(3) }); // Fri
+  const { undo } = await store.skip(id);
+  assert.equal(store.todo(id).due, '2026-11-11');
+  await undo();
+  assert.equal(store.todo(id).due, '2026-11-06');
 });
 
 test('completing a one-off deletes it; undo restores the exact record (cases 38)', async () => {
@@ -80,6 +95,37 @@ test('updateTodo re-anchors a recurring todo from the chosen due date', async ()
   await store.updateTodo(id, { due: '2026-12-31' });
   assert.deepEqual(store.todo(id).recur, { freq: 'monthly', monthDay: 31 });
   assert.equal(store.todo(id).due, '2026-12-31');
+});
+
+test('updateTodo keeps the date picked for a weekly todo, on its repeat days or not (issue 6)', async () => {
+  const { store } = await makeEnv('2026-11-03'); // Tue
+  const { id } = await store.addTodo({ title: 'Trash', due: '2026-11-04', recur: rule.weekly(3) });
+  await store.updateTodo(id, { due: '2026-11-06', recur: rule.weekly(3) }); // Fri
+  assert.equal(store.todo(id).due, '2026-11-06');
+  await store.complete(id);
+  assert.equal(store.todo(id).due, '2026-11-11');
+});
+
+test('changing only the repeat days keeps the date shown, overdue or not; the new days apply after it', async () => {
+  const env = await makeEnv('2026-11-02'); // Mon
+  const { store } = env;
+  const { id } = await store.addTodo({ title: 'Bins', recur: rule.weekly(1) });
+  env.day = '2026-11-05'; // Thu, so it's overdue
+  await store.updateTodo(id, { due: '2026-11-02', recur: rule.weekly(5) });
+  assert.equal(store.todo(id).due, '2026-11-02');
+  await store.complete(id);
+  assert.equal(store.todo(id).due, '2026-11-06');
+  await store.updateTodo(id, { due: '2026-11-06', recur: rule.weekly(3) });
+  assert.equal(store.todo(id).due, '2026-11-06');
+  await store.complete(id);
+  assert.equal(store.todo(id).due, '2026-11-11');
+});
+
+test('adding a weekly repeat to a one-off due today leaves it due today', async () => {
+  const { store } = await makeEnv('2026-11-03'); // Tue
+  const { id } = await store.addTodo({ title: 'Trash' });
+  await store.updateTodo(id, { due: '2026-11-03', recur: rule.weekly(3) });
+  assert.equal(store.todo(id).due, '2026-11-03');
 });
 
 test('updateTodo on the title alone leaves a pushed-off-schedule due date alone', async () => {
@@ -391,7 +437,7 @@ async function bothStores(env, id) {
 // `want` checks the record (undefined if gone) in memory and in the adapter.
 const actions = [
   ['tomorrow', (s, id) => s.tomorrow(id).then(() => id), (t) => assert.equal(t.due, '2026-11-02')],
-  ['skip', (s, id) => s.skip(id).then(() => id), (t) => assert.equal(t.due, '2026-11-09'), rule.weekly(1)],
+  ['skip', (s, id) => s.skip(id).then(() => id), (t) => assert.equal(t.due, '2026-11-02'), rule.weekly(1)],
   ['complete', (s, id) => s.complete(id).then(() => id), (t) => assert.equal(t, undefined)],
   ['deleteTodo', (s, id) => s.deleteTodo(id).then(() => id), (t) => assert.equal(t, undefined)],
   ['updateTodo', (s, id) => s.updateTodo(id, { title: 'Water ferns' }).then(() => id), (t) => assert.equal(t.title, 'Water ferns')],
