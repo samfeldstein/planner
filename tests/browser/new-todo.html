@@ -30,7 +30,7 @@ async function run() {
   const todos = async () => (await adapter.load()).todos;
 
   const frame = document.getElementById('app');
-  frame.src = '../../src/index.html';
+  frame.src = '/';
   await new Promise((r) => { frame.onload = r; });
   const win = frame.contentWindow;
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));

@@ -41,15 +41,15 @@ async function run() {
   ]);
 
   const frame = document.getElementById('app');
-  frame.src = '../../src/index.html';
+  frame.src = '/';
   await new Promise((r) => { frame.onload = r; });
   const win = frame.contentWindow;
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
   win.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
   const doc = frame.contentDocument;
-  const style = doc.createElement('style');
-  style.textContent = '* { transition: none !important; }';
-  doc.head.append(style);
+  const noMotion = new win.CSSStyleSheet(); // the app's CSP blocks a <style> element
+  noMotion.replaceSync('* { transition: none !important; }');
+  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, noMotion];
 
   const row = (id) => doc.querySelector(`.today .row[data-id="${id}"]`);
   if (!await until(() => row('p') && row('q'), 'the rows')) return;
@@ -89,13 +89,13 @@ async function run() {
 
   // Open: the strip covers the square. The square takes hits again for this check, so the hit test
   // follows paint order rather than skipping the square.
-  const hittable = doc.createElement('style');
-  hittable.textContent = '.row.top::before { pointer-events: auto !important; }';
-  doc.head.append(hittable);
+  const hittable = new win.CSSStyleSheet();
+  hittable.replaceSync('.row.top::before { pointer-events: auto !important; }');
+  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, hittable];
   row('p').classList.add('swiped');
   await wait(50);
   hit = doc.elementFromPoint(...squareCentre());
-  hittable.remove();
+  doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((x) => x !== hittable);
   check(hit?.closest('.actions'), `open row: the square's centre hits ${hit?.className || hit?.tagName}, not the action strip`);
   row('p').classList.remove('swiped');
   await wait(50);

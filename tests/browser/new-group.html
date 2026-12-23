@@ -37,7 +37,7 @@ async function run() {
   await adapter.commit([todo('by-click', 'Buy milk'), todo('by-tap', 'Call mom'), todo('existing', 'Water plants')]);
 
   const frame = document.getElementById('app');
-  frame.src = '../../src/index.html';
+  frame.src = '/';
   await new Promise((r) => { frame.onload = r; });
   const win = frame.contentWindow;
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
@@ -167,7 +167,7 @@ async function run() {
     { store: 'groups', type: 'put', value: { id: 'apple', name: 'Apple', createdAt: stamp } },
     { store: 'groups', type: 'put', value: { id: 'mango', name: 'Mango', createdAt: stamp } },
   ]);
-  frame.src = `../../src/index.html?${Math.random()}`;
+  frame.src = `/?${Math.random()}`;
   await new Promise((r) => { frame.onload = r; });
   const win2 = frame.contentWindow;
   win2.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
