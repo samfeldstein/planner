@@ -100,6 +100,8 @@ test('updateTodo re-anchors a recurring todo from the chosen due date', async ()
 test('updateTodo keeps the date picked for a weekly todo, on its repeat days or not (issue 6)', async () => {
   const { store } = await makeEnv('2026-11-03'); // Tue
   const { id } = await store.addTodo({ title: 'Trash', due: '2026-11-04', recur: rule.weekly(3) });
+  await store.updateTodo(id, { due: '2026-11-18', recur: rule.weekly(3) }); // a later Wed
+  assert.equal(store.todo(id).due, '2026-11-18');
   await store.updateTodo(id, { due: '2026-11-06', recur: rule.weekly(3) }); // Fri
   assert.equal(store.todo(id).due, '2026-11-06');
   await store.complete(id);

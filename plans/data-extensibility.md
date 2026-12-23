@@ -125,7 +125,7 @@ nextAfter(rule, d):
                c = clampDay(y, rule.month, rule.monthDay); if c > d: return c
                return clampDay(y+1, rule.month, rule.monthDay)
 
-firstOnOrAfter(rule, d) = nextAfter(rule, addDays(d, -1))
+firstOnOrAfter(rule, d) = nextAfter(rule, addDays(d, -1))   // removed 2026-12-23 (issue 6), see case 29
 
 // What the UI and sorting read; never write this back
 effectiveDue(todo, today):
@@ -143,7 +143,7 @@ create(input, today):
   start = input.due ?? today
   if input.recur:
     rule = input.recur   // UI fills the anchor from start: monthDay = day(start); month = month(start)
-    due  = firstOnOrAfter(rule, start)     // weekly Mon-only made on a Wed -> next Mon
+    due  = firstOnOrAfter(rule, start)     // weekly Mon-only made on a Wed -> next Mon (now: due = start, issue 6)
   else due = start
 
 complete(todo, today):
@@ -160,7 +160,7 @@ skip(todo, today):                                // recurring only
   return { ...todo, due: nextAfter(todo.recur, from) }   // lastDone untouched
 
 editRule(todo, newRule, today):
-  return { ...todo, recur: newRule, due: firstOnOrAfter(newRule, today) }   // overdue state is dropped
+  return { ...todo, recur: newRule, due: firstOnOrAfter(newRule, today) }   // overdue state is dropped (now: the date in the sheet is kept, issue 6)
 ```
 
 How these behave:
