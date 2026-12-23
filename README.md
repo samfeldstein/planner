@@ -20,12 +20,9 @@ It is built with Astro and Svelte into static files, served by a Cloudflare Work
 | `push/` | The optional push Worker for the daily badge (see `push/README.md`) |
 | `tests/` | Node's built-in test runner; `tests/browser/` holds the pages run in headless Chrome |
 | `tools/` | The release stamp, build and live checks, the browser test runner, the icon generator, and a one-off importer |
-| `docs/` | The old app, frozen (below) |
 | `plans/`, `design.md` | Design notes |
 
 Open items are [GitHub issues](https://github.com/samfeldstein/planner/issues). Deploying is in `RELEASE.md`.
-
-**The old app:** `docs/` is the last plain HTML release, still served by GitHub Pages at https://samfeldstein.github.io/planner/ with its own separate data. It is frozen: never edit or rebuild it. A test compares it with a saved copy. `RELEASE.md` has the steps for moving from it.
 
 ## Run
 

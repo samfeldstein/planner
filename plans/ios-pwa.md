@@ -1,6 +1,6 @@
 # iOS PWA report: manifest, service worker, storage, updates, deploy
 
-> **Historical.** Written before the build; parts are out of date. Current layout: one repo, an Astro app in `src/` and `public/` built into `dist/` and served by Cloudflare (2026-12); `docs/` is the frozen old app that GitHub Pages still serves; group order is the user's own; no bottom bar (inline add). See [README](../README.md), [RELEASE](../RELEASE.md), [design.md](../design.md).
+> **Historical.** Written before the build; parts are out of date. Current layout: one repo, an Astro app in `src/` and `public/` built into `dist/` and served by Cloudflare (2026-12); the old plain HTML app in `docs/` was removed 2026-12-23 (its last release is commit c49d458); group order is the user's own; no bottom bar (inline add). See [README](../README.md), [RELEASE](../RELEASE.md), [design.md](../design.md).
 
 Scope: the platform layer for the todos-only iPhone planner. The spec's decisions are taken as final. Each decision has one pick and its main tradeoff. Evidence and sources are at the end. Items marked **(unverified)** need a device test before the build plan relies on them.
 

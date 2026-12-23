@@ -28,10 +28,9 @@ Run these from the `push/` folder. Run `npm install` at the top of the repo firs
 The Worker sends CORS headers only to the addresses in `ORIGINS` in `index.js`, so a page anywhere else can't read its replies or subscribe:
 
 - `https://planner.samfeldstein.workers.dev`: the app.
-- `https://samfeldstein.github.io`: the old GitHub Pages app. It stays while that app is in use, so its badge can still be turned on and off. Remove it once the old app is gone.
 - `http://localhost:8766`: the dev server.
 
-A change to the list does nothing until the Worker is redeployed: `npx wrangler deploy` from `push/`. **Do this for the new address before turning the badge on in the new app.** Until then, Turn on fails there with "Couldn't turn on the badge. Try again." The keys, the token, and the stored subscriptions are kept.
+A change to the list does nothing until the Worker is redeployed: `npx wrangler deploy` from `push/`. **When the app moves to another address, add that address and redeploy before turning the badge on there.** Until then, Turn on fails there with "Couldn't turn on the badge. Try again." Keep the address being left in the list until the phone has moved: the badge is turned off through it, and without it Turn off leaves the stored subscription behind without saying so. The keys, the token, and the stored subscriptions are kept.
 
 ## Check it on the phone (once)
 

@@ -119,24 +119,24 @@ const post = (path, payload, headers = {}) => new Request(`https://w.test${path}
 
 test('the preflight answers 204 with the matching origin', async () => {
   const env = await makeEnv();
-  const res = await worker.fetch(new Request('https://w.test/subscribe', { method: 'OPTIONS', headers: { origin: 'https://samfeldstein.github.io' } }), env);
+  const res = await worker.fetch(new Request('https://w.test/subscribe', { method: 'OPTIONS', headers: { origin: 'http://localhost:8766' } }), env);
   assert.equal(res.status, 204);
-  assert.equal(res.headers.get('access-control-allow-origin'), 'https://samfeldstein.github.io');
+  assert.equal(res.headers.get('access-control-allow-origin'), 'http://localhost:8766');
   assert.equal(res.headers.get('access-control-allow-methods'), 'POST');
   assert.equal(res.headers.get('access-control-allow-headers'), 'content-type');
   const other = await worker.fetch(new Request('https://w.test/subscribe', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }), env);
   assert.equal(other.headers.get('access-control-allow-origin'), null);
 });
 
-test('the new app\'s address gets CORS headers on every reply, and so does the old one; an unlisted origin does not', async () => {
+test('the app\'s address and the dev server get CORS headers on every reply; an unlisted origin, the old GitHub Pages address included, does not', async () => {
   const env = await makeEnv();
   const allowed = async (req) => (await worker.fetch(req, env)).headers.get('access-control-allow-origin');
   const preflight = (origin) => new Request('https://w.test/subscribe', { method: 'OPTIONS', headers: { origin } });
-  for (const origin of ['https://planner.samfeldstein.workers.dev', 'https://samfeldstein.github.io', 'http://localhost:8766']) {
+  for (const origin of ['https://planner.samfeldstein.workers.dev', 'http://localhost:8766']) {
     assert.equal(await allowed(preflight(origin)), origin);
     assert.equal(await allowed(post('/subscribe', body(), { origin })), origin);
   }
-  for (const origin of ['http://planner.samfeldstein.workers.dev', 'https://samfeldstein.workers.dev', 'https://planner-push.samfeldstein.workers.dev', 'https://planner.samfeldstein.workers.dev.evil.example']) {
+  for (const origin of ['https://samfeldstein.github.io', 'http://planner.samfeldstein.workers.dev', 'https://samfeldstein.workers.dev', 'https://planner-push.samfeldstein.workers.dev', 'https://planner.samfeldstein.workers.dev.evil.example']) {
     assert.equal(await allowed(preflight(origin)), null, origin);
   }
 });

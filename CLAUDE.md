@@ -1,7 +1,7 @@
 # Planner
 
 - **Open items are GitHub issues:** https://github.com/samfeldstein/planner/issues. Don't start a roadmap or TODO file. Settled choices and accepted limits are in closed issues (#9 and #10 hold the ones from the old `plans/roadmap.md`), so search those before asking about or "fixing" one.
-- **Layout and commands** are in `README.md`, releases in `RELEASE.md`, the push Worker in `push/README.md`, the look in `design.md`. `docs/` is the frozen old app, which GitHub Pages still serves: never edit or rebuild it, and keep reports out of it (they go in `plans/session-reports/`).
+- **Layout and commands** are in `README.md`, releases in `RELEASE.md`, the push Worker in `push/README.md`, the look in `design.md`. Session reports go in `plans/session-reports/`.
 - **What got done, and why,** is in git history.
 
 ## Running things
