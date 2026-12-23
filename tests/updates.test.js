@@ -16,8 +16,13 @@ class FakeRegistration extends EventTarget {
   installing = null;
   waiting = null;
   updates = 0;
+  dead = false;
   onUpdate = async () => {};
-  async update() { this.updates += 1; await this.onUpdate(); }
+  async update() {
+    this.updates += 1;
+    if (this.dead) throw new TypeError('no registration');
+    await this.onUpdate();
+  }
   // A newer release starts installing.
   find() {
     const worker = new FakeWorker();
@@ -28,19 +33,27 @@ class FakeRegistration extends EventTarget {
   // It finished: its cache is complete and it waits.
   finish(worker) { this.installing = null; this.waiting = worker; worker.become('installed'); }
   fail(worker) { this.installing = null; worker.become('redundant'); }
+  // The first install failed, so the browser threw the registration away. The page's object stays, and is no use.
+  discard() { const w = this.installing ?? this.find(); this.dead = true; this.fail(w); }
 }
 
-async function setup({ controller = {}, register } = {}) {
-  const reg = new FakeRegistration();
-  const sw = Object.assign(new EventTarget(), { controller, calls: [], register(...args) { this.calls.push(args); return register ? register() : Promise.resolve(reg); } });
+// The page is release A. `registrations` are what register() answers, in turn, the last one from then on.
+async function setup({ controller = { version: 'A' }, register, registrations = [new FakeRegistration()], releaseOf = async (worker) => worker.version } = {}) {
+  const reg = registrations[0];
+  const answers = [...registrations];
+  const sw = Object.assign(new EventTarget(), {
+    controller,
+    calls: [],
+    register(...args) { this.calls.push(args); return register ? register() : Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]); },
+  });
   const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   const page = { dialog: false, reloads: 0, now: 1e12 };
-  const updater = createUpdater({ sw, doc, reload: () => { page.reloads += 1; }, dialogOpen: () => page.dialog, now: () => page.now });
+  const updater = createUpdater({ sw, doc, version: 'A', releaseOf, reload: () => { page.reloads += 1; }, dialogOpen: () => page.dialog, now: () => page.now });
   const go = (state) => { doc.visibilityState = state; doc.dispatchEvent(new Event('visibilitychange')); };
-  // A worker takes the page over.
-  const takeOver = () => { sw.controller = {}; sw.dispatchEvent(new Event('controllerchange')); };
+  // A worker takes the page over, and the page has asked it which release it is.
+  const takeOver = async (version = 'B') => { sw.controller = { version }; sw.dispatchEvent(new Event('controllerchange')); await tick(); };
   // A newer release is installed and waiting.
-  const release = async () => { const w = reg.find(); reg.finish(w); await tick(); return w; };
+  const release = async (on = reg) => { const w = on.find(); on.finish(w); await tick(); return w; };
   updater.start();
   await tick();
   return { reg, sw, page, updater, hide: () => go('hidden'), show: () => go('visible'), takeOver, release };
@@ -79,21 +92,63 @@ test('hiding with a dialog open posts nothing; the next hide with none open does
   assert.deepEqual(worker.posted, ['SKIP_WAITING']);
 });
 
-test('a page that started with no worker reloads at the second controllerchange, not the first', async () => {
+test('a page that started with no worker stays when its own release claims it, and reloads at the next release', async () => {
   const { page, hide, takeOver, release } = await setup({ controller: null });
-  takeOver(); // the first install claims the page
+  await takeOver('A'); // the first install claims the page
   assert.equal(page.reloads, 0);
   const worker = await release();
   hide();
   assert.deepEqual(worker.posted, ['SKIP_WAITING'], 'the first session never lets a release take over');
-  takeOver();
+  await takeOver('B');
+  assert.equal(page.reloads, 1);
+});
+
+test('a page that started with no worker reloads when another release claims it', async () => {
+  // A deploy landed between the page and its sw.js: the page is A, the first worker is B.
+  const { page, takeOver } = await setup({ controller: null });
+  await takeOver('B');
+  assert.equal(page.reloads, 1);
+});
+
+test('a page with no worker leaves a waiting release alone, and the button does not call it an update', async () => {
+  // The browser activates it by itself, and the claim that follows says whether the page is old.
+  const { page, updater, hide, release } = await setup({ controller: null });
+  const worker = await release();
+  hide();
+  assert.equal(await updater.checkNow(), 'latest');
+  assert.deepEqual(worker.posted, []);
+  assert.equal(page.reloads, 0);
+});
+
+test('a worker that never says which release it is brings no reload', async () => {
+  const { page, hide, takeOver } = await setup({ releaseOf: () => new Promise(() => {}) });
+  await takeOver();
+  hide();
+  assert.equal(page.reloads, 0);
+});
+
+test("a worker that can't be asked counts as another release", async () => {
+  const { page, takeOver } = await setup({ releaseOf: async () => { throw new Error('gone'); } });
+  await takeOver();
+  assert.equal(page.reloads, 1);
+});
+
+test('answers that come back out of order still reload', async () => {
+  const waits = [];
+  const { page, takeOver } = await setup({ controller: null, releaseOf: (worker) => new Promise((resolve) => { waits.push(() => resolve(worker.version)); }) });
+  await takeOver('A');
+  await takeOver('B');
+  waits[1]();
+  await tick();
+  waits[0]();
+  await tick();
   assert.equal(page.reloads, 1);
 });
 
 test('a controllerchange with a dialog open reloads only at the next hide with none open', async () => {
   const { page, hide, show, takeOver } = await setup();
   page.dialog = true;
-  takeOver();
+  await takeOver();
   hide();
   assert.equal(page.reloads, 0);
   show();
@@ -105,8 +160,8 @@ test('a controllerchange with a dialog open reloads only at the next hide with n
 
 test('the reload happens once', async () => {
   const { page, hide, takeOver } = await setup();
-  takeOver();
-  takeOver();
+  await takeOver();
+  await takeOver('C');
   hide();
   assert.equal(page.reloads, 1);
 });
@@ -117,7 +172,7 @@ test('the button takes over and reloads at once, with Options open', async () =>
   page.dialog = true;
   assert.equal(await updater.checkNow(), 'updating');
   assert.deepEqual(worker.posted, ['SKIP_WAITING']);
-  takeOver();
+  await takeOver();
   assert.equal(page.reloads, 1);
 });
 
@@ -137,7 +192,7 @@ test('the button waits for a release it finds to finish installing', async () =>
 test('the button reloads when a reload is already due', async () => {
   const { page, updater, takeOver } = await setup();
   page.dialog = true;
-  takeOver();
+  await takeOver();
   assert.equal(page.reloads, 0);
   assert.equal(await updater.checkNow(), 'updating');
   assert.equal(page.reloads, 1);
@@ -173,6 +228,70 @@ test("the button says it couldn't check when the new worker's install fails", as
   assert.equal(await updater.checkNow(), 'failed');
 });
 
+// The registration. The page keeps the one the browser last gave it; these are the ways that one changes or goes bad.
+
+test('when the first install fails, the next check registers again and the first press installs', async () => {
+  const [first, second] = [new FakeRegistration(), new FakeRegistration()];
+  const { sw, page, updater, hide, takeOver, release } = await setup({ controller: null, registrations: [first, second] });
+  first.discard();
+  await tick();
+  assert.equal(await updater.checkNow(), 'latest');
+  assert.equal(sw.calls.length, 2, 'the press did not register again');
+  assert.equal(second.updates, 1);
+  // The new registration is the one watched from here on.
+  await takeOver('A');
+  hide();
+  assert.deepEqual((await release(second)).posted, ['SKIP_WAITING']);
+  assert.equal(page.reloads, 0);
+});
+
+test('when the first install fails and the phone is still offline, each press says so until one works', async () => {
+  const [first, second] = [new FakeRegistration(), new FakeRegistration()];
+  let online = true;
+  const answers = [first, second];
+  const { updater } = await setup({ controller: null, register: async () => { if (!online) throw new TypeError('offline'); return answers.length > 1 ? answers.shift() : answers[0]; } });
+  first.discard();
+  online = false;
+  assert.equal(await updater.checkNow(), 'failed');
+  assert.equal(await updater.checkNow(), 'failed');
+  online = true;
+  assert.equal(await updater.checkNow(), 'latest');
+  assert.equal(second.updates, 1);
+});
+
+test('a resume after the first install failed registers again too', async () => {
+  const [first, second] = [new FakeRegistration(), new FakeRegistration()];
+  const { page, sw, hide, show } = await setup({ controller: null, registrations: [first, second] });
+  first.discard();
+  page.now += 10 * MINUTE;
+  hide();
+  show();
+  await tick();
+  assert.equal(sw.calls.length, 2);
+  assert.equal(second.updates, 1);
+});
+
+test('checking again, even twice at once, watches a registration once', async () => {
+  const { updater, hide, release } = await setup();
+  await Promise.all([updater.check(true), updater.checkNow(), updater.check(true)]);
+  hide();
+  assert.deepEqual((await release()).posted, ['SKIP_WAITING']);
+});
+
+test('a release already waiting is applied by the button when the check fails', async () => {
+  for (const broken of ['register', 'update']) {
+    let online = true;
+    const reg = new FakeRegistration();
+    const { page, updater, release } = await setup({ register: async () => { if (!online && broken === 'register') throw new TypeError('offline'); return reg; } });
+    const worker = await release(reg);
+    online = false;
+    if (broken === 'update') reg.onUpdate = async () => { throw new TypeError('offline'); };
+    page.dialog = true;
+    assert.equal(await updater.checkNow(), 'updating', broken);
+    assert.deepEqual(worker.posted, ['SKIP_WAITING'], broken);
+  }
+});
+
 test('a check that finds nothing says so', async () => {
   const { page, updater } = await setup();
   assert.equal(await updater.checkNow(), 'latest');
@@ -196,8 +315,8 @@ test('a second check inside 10 minutes is skipped unless forced', async () => {
 });
 
 test('with no service worker support, nothing starts', () => {
-  const updater = createUpdater({ sw: undefined, doc: new EventTarget(), reload() {}, dialogOpen: () => false });
+  const updater = createUpdater({ sw: undefined, doc: new EventTarget(), version: 'A', reload() {}, dialogOpen: () => false });
   assert.equal(updater.supported, false);
   updater.start();
-  assert.equal(createUpdater({ sw: new EventTarget(), doc: new EventTarget(), reload() {}, dialogOpen: () => false }).supported, true);
+  assert.equal(createUpdater({ sw: new EventTarget(), doc: new EventTarget(), version: 'A', reload() {}, dialogOpen: () => false }).supported, true);
 });

@@ -46,7 +46,7 @@ function adopt() {
   w.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
   w.navigation.addEventListener('navigate', (e) => { if (e.navigationType === 'reload') mine.leaving = true; });
   const post = w.ServiceWorker.prototype.postMessage;
-  w.ServiceWorker.prototype.postMessage = function (...args) { mine.posted += 1; return post.apply(this, args); };
+  w.ServiceWorker.prototype.postMessage = function (...args) { if (args[0] === 'SKIP_WAITING') mine.posted += 1; return post.apply(this, args); };
 }
 const samePage = () => win().__page === page && !page.leaving;
 // Waits for the frame to open on a release with its todos drawn, and marks the new page.

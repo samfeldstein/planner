@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A first install that fails is tried again</title>
+<pre id="out">running…</pre>
+<iframe id="app" style="width:400px;height:700px"></iframe>
+<script type="module">
+// A first install that fails is tried again: when the offline copy can't be downloaded the first time the app opens,
+// the browser throws the registration away, and the app registers again at its next check, without being reopened.
+// Test build `bad` is release B with a file that never matches its hash, so its install always fails; B is the same
+// release, working (tools/browser-test.mjs makes and serves both).
+// This page is in the worker's scope too, so it sees the same registration and caches as the frame.
+
+const failures = [];
+const check = (ok, what) => { if (!ok) failures.push(what); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 5000) {
+  const end = performance.now() + ms;
+  do {
+    const v = await fn();
+    if (v) return v;
+    await wait(20);
+  } while (performance.now() < end);
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const FAILED = "Couldn't check. Try again when you're online.";
+const LATEST = 'You have the latest version.';
+
+const frame = document.getElementById('app');
+const win = () => frame.contentWindow;
+const el = (id) => frame.contentDocument?.getElementById(id);
+const version = () => frame.contentDocument?.querySelector('meta[name="planner-version"]')?.content;
+const registration = () => navigator.serviceWorker.getRegistration('/');
+
+async function control(query) {
+  const res = await fetch(`/__serve?${query}`, { method: 'POST' });
+  if (!res.ok) throw new Error(`/__serve?${query} answered ${res.status}`);
+  return res.json();
+}
+async function serve(build) {
+  const { version: hash } = await control(`build=${build}`);
+  const sw = await (await fetch('/sw.js', { cache: 'no-store' })).text();
+  if (!sw.includes(`'${hash}'`)) throw new Error(`test arrangement: /sw.js is not ${build}'s`);
+  const files = JSON.parse(sw.match(/const ASSETS = (\[[\s\S]*?\n\]);/)[1]).map(([path]) => new URL(path, `${location.origin}/`).href).sort();
+  return { hash, files };
+}
+
+// Taps Check for updates and resolves the answer that replaces "Checking…".
+async function tapCheck(what) {
+  const note = el('updateNote');
+  const texts = [];
+  const seen = new MutationObserver(() => texts.push(note.textContent));
+  seen.observe(note, { childList: true, characterData: true, subtree: true });
+  el('updateBtn').click();
+  try {
+    await until(() => texts.includes('Checking…') && texts.at(-1) !== 'Checking…', `Check for updates to answer ${what}`);
+  } finally {
+    seen.disconnect();
+  }
+  return texts.at(-1);
+}
+
+async function run() {
+  // 1. The app opens for the first time while its offline copy can't be downloaded.
+  const bad = await serve('bad');
+  frame.src = '/';
+  await until(() => version() && el('app'), 'the app to open for the first time');
+  check(version() === bad.hash, `test arrangement: the frame opened ${version()}, not ${bad.hash}`);
+  const page = win();
+  let reloaded = false;
+  page.navigation.addEventListener('navigate', (e) => { if (e.navigationType === 'reload') reloaded = true; });
+  page.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
+  page.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
+
+  el('moreBtn').click();
+  await until(() => el('more').open, 'Options');
+  let answer = await tapCheck('while the install fails');
+  check(answer === FAILED, `while the install fails, Check for updates says "${answer}"`);
+  // The press's own try is over by the time it answers, so nothing is left registered.
+  await until(async () => !(await registration()), 'the browser to throw the failed registration away');
+  check(!page.navigator.serviceWorker.controller, 'test arrangement: the page has a worker after a failed install');
+
+  // 2. The download works now. The same press, in the same session, installs the offline copy.
+  const good = await serve('B');
+  check(good.hash === bad.hash, 'test arrangement: bad and B are different releases');
+  answer = await tapCheck('once the install can work');
+  check(answer === LATEST, `once the install can work, Check for updates says "${answer}"`);
+  await until(async () => (await registration())?.active?.state === 'activated' && page.navigator.serviceWorker.controller, 'the worker to install and claim the page');
+  await until(async () => (await caches.keys()).filter((k) => k.startsWith('planner-')).join() === `planner-${good.hash}`, 'the release\'s cache to be the only one');
+  const held = (await (await caches.open(`planner-${good.hash}`)).keys()).map((r) => r.url).sort();
+  check(held.join() === good.files.join(), `the cache holds ${held.join(' ')}, not ${good.files.join(' ')}`);
+  // The page's own release claimed it, so nothing reloads. A reload is asked for within milliseconds of its cause.
+  await wait(500);
+  check(!reloaded && win() === page && el('more').open, 'the page reloaded when its own release was installed');
+
+  // 3. So the app now opens with no network.
+  await control('down=1');
+  const load = new Promise((r) => { frame.addEventListener('load', r, { once: true }); });
+  win().location.reload();
+  await load;
+  await until(() => version() === good.hash && el('app'), 'the app to open offline');
+  await control('down=0');
+}
+
+try {
+  await run();
+} catch (err) {
+  failures.push(`stopped: ${err?.message}`);
+} finally {
+  await fetch('/__serve?down=0', { method: 'POST' }).catch(() => {});
+}
+window.__result = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS';
+document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
+</script>

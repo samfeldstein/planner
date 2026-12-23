@@ -1,4 +1,5 @@
-// Precache everything, serve cache-first, never touch the network for app files after install.
+// Precache every file of the release at install, then serve those from the cache alone. Anything else asked of this
+// origin goes to the network.
 // Also shows the daily push: a notification, plus the Home Screen badge from the page's forecast.
 // This stays a classic script (installed phones update it as one), so it imports nothing.
 // tools/stamp.mjs stamps VERSION (a content hash) and ASSETS, so every release changes this file's bytes
@@ -39,9 +40,10 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// The page asks for this once it is safe to switch versions.
+// The page asks for the switch once it is safe, and asks a worker that takes it over which release that worker is.
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data === 'VERSION') event.ports[0].postMessage(VERSION);
 });
 
 self.addEventListener('fetch', (event) => {

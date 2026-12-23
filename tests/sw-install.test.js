@@ -76,3 +76,10 @@ test('a navigation is answered with the cached ./, whatever its address', async 
   }
   assert.deepEqual(requested, [], 'a navigation went to the network');
 });
+
+test('the worker tells a page which release it is', () => {
+  const { listeners } = worker();
+  const replies = [];
+  listeners.message({ data: 'VERSION', ports: [{ postMessage: (reply) => { replies.push(reply); } }] });
+  assert.deepEqual(replies, ['abc']);
+});
