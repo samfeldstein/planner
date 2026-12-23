@@ -14,6 +14,8 @@
 //   B    one byte added to css/app.css
 //   X    the island's script throws at once
 //   bad  one byte added to css/app.css, and sw.js lists a wrong SHA-256 for that file, so its worker can't install
+//   S    the real files with a worker that skips its wait (RELEASE.md's way out for a phone that never updates), so
+//        it starts under an open app
 // Each page gets a fresh Chrome profile. A page also fails if Chrome's console reports a Content Security Policy block.
 
 import { createServer } from 'node:http';
@@ -42,12 +44,14 @@ async function prepareBuilds() {
   const version = html.match(/<meta name="planner-version" content="([^"]+)"/)?.[1];
   const island = html.match(/component-url="\/([^"]+)"/)?.[1];
   if (!version || !island) throw new Error('dist/index.html has no release hash or no island: run npm run build again');
-  const copy = async (name, change) => {
+  const copy = async (name, change, template = swTemplate) => {
     const dir = join(temp, name);
     await cp(dist, dir, { recursive: true });
     await change(dir);
-    return { dir, version: stamp(dir, { swTemplate }).version };
+    return { dir, version: stamp(dir, { swTemplate: template }).version };
   };
+  const INSTALL = "self.addEventListener('install', (event) => { ";
+  if (!swTemplate.includes(INSTALL)) throw new Error('test build S: sw.js has no install handler to change');
   const newCss = (dir) => appendFile(join(dir, 'css/app.css'), '\n');
   const builds = {
     real: { dir: dist, version },
@@ -57,6 +61,7 @@ async function prepareBuilds() {
       await writeFile(script, `throw new Error('test build X');\n${await readFile(script, 'utf8')}`);
     }),
     bad: await copy('bad', newCss),
+    S: await copy('S', async () => {}, swTemplate.replace(INSTALL, `${INSTALL}self.skipWaiting(); `)),
   };
   const sw = join(builds.bad.dir, 'sw.js');
   const listed = await readFile(sw, 'utf8');

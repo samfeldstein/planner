@@ -1,5 +1,6 @@
 <!--
-  Everything inside #app: the date, the count, the backup banner, the Today list and the + button.
+  Everything you see inside #app: the date, the count, the backup banner, the Today list and the + button. (App.svelte
+  puts one more thing there, the status band's tint bar, which paints nothing.)
 
   The list: todos due today plus overdue, as one list with groups inside. Tap a task to complete it; it stays struck
   through until the app is left, and tapping it again undoes it. Swipe it right (or right-click, or tab to them) to show
