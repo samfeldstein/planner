@@ -26,8 +26,8 @@
   const { store, clock } = $props();
 
   // Checked-off todos leave the store's due list (or move on), so today's finished ones are kept
-  // here as pre-completion snapshots until the day rolls over: struck through in place, or, once
-  // put away (see core/finished.js), hidden but still counted.
+  // here as pre-completion snapshots until the day rolls over or a backup is imported: struck
+  // through in place, or, once put away (see core/finished.js), hidden but still counted.
   let finished = new Map();
   let away = new Set();
   let finishedDay = null;
@@ -294,7 +294,12 @@
     });
 
     rowSwipe.init({ list });
-    store.on((e) => { if (e.type !== 'backup') render(); });
+    store.on((e) => {
+      // An import replaces every todo, so today's check-offs go with the old ones: a struck row left behind could put
+      // back a todo the backup doesn't have, and one the backup has would be drawn as done.
+      if (e.type === 'import') { finished.clear(); away.clear(); saveFinished(); }
+      if (e.type !== 'backup') render();
+    });
     // A day change is never the user's doing, so its render doesn't scroll. On a return across midnight it runs
     // before the return's own render (the clock listens first), with focus perhaps still on a row.
     clock.on(() => render('day'));

@@ -5,6 +5,7 @@
 // put away (hidden, and only counted in the header's done of total). Leaving the app puts every entry
 // away, so todos checked off so far are out of the way on return; one checked off after that stays in
 // place until the next time. Put-away entries are kept so the count holds until the day rolls over.
+// Importing a backup forgets every entry (Today.svelte): the todos they belong to are gone.
 //
 // The todo can change in between: Upcoming opens a repeating todo's next instance for editing or
 // deletion. So before a finished row is drawn or undone, its snapshot is brought up to date:

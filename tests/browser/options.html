@@ -6,7 +6,8 @@
 <script type="module">
 // The Options screen on the page the app draws: a cancelled import changes nothing, both Back up buttons record the
 // backup, storage is asked to persist, groups move, rename and delete, and the version line shows the release.
-// Seeds through IndexedDB and never uses the list or the todo sheet.
+// Last, an import forgets the todos checked off today, so no struck row can bring back a todo the backup lacks.
+// Seeds through IndexedDB and never uses the todo sheet; only the last step touches the list (under the open Options).
 import { createIdbAdapter } from '../../src/js/data/db.js';
 import { buildBackup } from '../../src/js/data/backup.js';
 import { todayLocal } from '../../src/js/core/date.js';
@@ -178,6 +179,41 @@ async function run() {
   await listIs('Charlie', 'second delete');
   await remove('c');
   await listIs('', 'last delete');
+
+  // 6. An import forgets today's checked-off todos (issue 5). Milk is checked off and put away by leaving the app; Mom
+  // is checked off after, so it is struck in place. The backup holds Milk, still to do, and not Mom.
+  const q = (sel) => doc.querySelector(sel);
+  const openRow = (id) => q(`.today .row:not(.done)[data-id="${id}"]`);
+  const struckRow = (id) => q(`.today .row.done[data-id="${id}"]`);
+  const finishedIds = () => (JSON.parse(localStorage.getItem('planner:finished'))?.todos ?? []).map((t) => t.id).join();
+  const savedIds = async () => (await adapter.load()).todos.map((t) => t.id).sort().join();
+  if (!openRow('milk') || !openRow('mom')) { failures.push('test arrangement: Milk and Mom are not both in the list'); return; }
+  openRow('milk').querySelector('.task').click();
+  await until(async () => await savedIds() === 'mom', "Milk's check-off to save");
+  win.dispatchEvent(new win.PageTransitionEvent('pagehide'));
+  await until(() => !q('#list .row[data-id="milk"]'), 'Milk to be put away');
+  openRow('mom').querySelector('.task').click();
+  await until(async () => await savedIds() === '', "Mom's check-off to save");
+  await until(() => struckRow('mom'), "Mom's struck row");
+  check($('count').textContent === '2 of 2' && finishedIds() === 'milk,mom', `test arrangement: before the import the count is "${$('count').textContent}" and the finished list holds "${finishedIds()}"`);
+
+  const held = new win.DataTransfer();
+  held.items.add(new win.File([JSON.stringify(buildBackup({ todos: [todo('milk', 'Buy milk', null)], groups: [] }))], 'planner-backup.json', { type: 'application/json' }));
+  $('importFile').files = held.files;
+  $('importFile').dispatchEvent(new win.Event('change', { bubbles: true }));
+  if (!await until(() => $('confirm').open, 'the confirm for the second import')) return;
+  $('confirmYes').click();
+  if (!await until(() => $('importNote').textContent === 'Imported 1 todo.', 'the import to finish')) return;
+  await until(() => openRow('milk'), 'Milk to be back in the list, to do');
+  check(await savedIds() === 'milk', `after the import the saved todos are "${await savedIds()}", not the backup's`);
+  check(!q('#list .row.done'), `after the import a struck row is still drawn: "${q('#list .row.done')?.textContent.trim()}"`);
+  check($('count').textContent === '0 of 1', `after the import the count is "${$('count').textContent}", not "0 of 1"`);
+  check(finishedIds() === '', `after the import the finished list still holds "${finishedIds()}"`);
+  // Checked off again, Milk stays in the list, struck: nothing of the old put-away set is left.
+  openRow('milk')?.querySelector('.task').click();
+  await until(async () => await savedIds() === '', "Milk's second check-off to save");
+  await until(() => struckRow('milk'), 'Milk to be struck in place after its second check-off');
+  check($('count').textContent === '1 of 1', `after the second check-off the count is "${$('count').textContent}"`);
 }
 
 try {

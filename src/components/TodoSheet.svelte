@@ -10,6 +10,7 @@
   import { addDays, thisWeekend, weekday } from '../js/core/date.js';
   import { editPatch, presetRule, repeatChoice } from '../js/core/edit.js';
   import { findGroupByName, sortGroups } from '../js/core/model.js';
+  import { effectiveDue } from '../js/core/recur.js';
   import { WEEK_ORDER, shortDate, weekdayName } from '../js/ui/format.js';
   import * as keyboardFit from '../js/ui/keyboard-fit.js';
 
@@ -22,7 +23,12 @@
   let form;
   let titleEl;
   let fields; // the form's controls, by id
-  let editing = null; // the todo being edited, or a draft with no id for a new one
+  // The todo being edited, or a draft with no id for a new one. A copy, not the store's record: its due is the date the
+  // list shows (a missed daily reads as today), so the sheet opens on that date and a save compares against it.
+  let editing = null;
+  // Whether the ticked weekdays are the user's or the todo's own. While they aren't, the sheet ticks the due date's
+  // weekday itself and that tick follows the date.
+  let daysTouched = false;
 
   let isNew = $state(false);
   let dateText = $state('Date…');
@@ -62,10 +68,9 @@
 
   function refreshRepeat() {
     repeat = radio('repeat');
-    if (repeat === 'weekly' && !weekdayBoxes().some((b) => b.checked)) {
-      const box = weekdayBoxes().find((b) => Number(b.value) === weekday(dueValue()));
-      if (box) box.checked = true;
-    }
+    if (repeat !== 'weekly' || daysTouched) return;
+    const day = weekday(dueValue());
+    for (const b of weekdayBoxes()) b.checked = Number(b.value) === day;
   }
 
   // Every error reset also clears the group name field's invalid mark (set only for "Name the group."). Always a new
@@ -80,10 +85,12 @@
   }
 
   // iOS opens the keyboard only for a focus() inside the tap's own handler, so all of this stays synchronous.
-  function open(todo, { focus = false } = {}) {
+  function open(stored, { focus = false } = {}) {
+    const today = clock.today();
+    const todo = { ...stored, due: effectiveDue(stored, today) };
     editing = todo;
     isNew = !todo.id;
-    const today = clock.today();
+    daysTouched = Boolean(todo.recur?.weekdays?.length);
     form.reset();
     showError('');
     fields.newGroup.value = '';
@@ -198,6 +205,8 @@
   }
 
   function onFormChange(e) {
+    // With the last box unticked none is the user's, so the sheet ticks the date's weekday again.
+    if (e.target.name === 'weekday') daysTouched = weekdayBoxes().some((b) => b.checked);
     if (e.target.name === 'due' || e.target.name === 'repeat' || e.target.name === 'weekday') refreshRepeat();
   }
 
