@@ -215,17 +215,21 @@
     }
 
     // Undo puts the deleted todo back. The button stays while that saves, so focus has somewhere to be and the
-    // store's own render (which finds focus outside the list) moves nothing. A second tap meanwhile saves the same
-    // record again, which changes nothing.
+    // store's own render (which finds focus outside the list) moves nothing. A second tap meanwhile does nothing:
+    // two saves could end differently, and the line would then say the wrong one.
+    let undoing = false;
     document.getElementById('notice').addEventListener('click', async (e) => {
       const n = notice;
-      if (!e.target.closest('#noticeUndo') || !n?.deleted) return;
+      if (!e.target.closest('#noticeUndo') || !n?.deleted || undoing) return;
+      undoing = true;
       try {
         await store.restoreTodo(n.deleted);
       } catch (err) {
         console.error(err);
         showNotice({ ...n, text: "Couldn't undo." });
         return;
+      } finally {
+        undoing = false;
       }
       // From the keyboard, on to the todo that came back (scrolling to it), or as near as focus can get: its row may
       // be inside a closed Upcoming.

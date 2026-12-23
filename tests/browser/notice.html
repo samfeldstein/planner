@@ -11,7 +11,11 @@
 // when a backup is imported. A notice showing goes at once when a newer one is on its way; the new words only appear
 // a moment after the sheet has closed.
 //
-// The page holds back the app's 5000 and 8000 ms timers and fires them itself, so nothing here waits for one.
+// The page holds back the app's 150, 5000 and 8000 ms timers and fires them itself, so no step depends on the clock:
+// 5000 and 8000 are a notice's time on screen, 150 is its wait for the sheet to close (keyboard-fit.js asks for 150 ms
+// too, on every focusout; those are held and fired along with it, which only moves when its fit runs).
+// Two more things the line must not break: a second quick press of Undo writes nothing more, and a todo checked off
+// beside the + button leaves the list where it was (a scroll padding for the line once made it jump).
 import { addDays, todayLocal } from '../../src/js/core/date.js';
 import { buildBackup } from '../../src/js/data/backup.js';
 import { createIdbAdapter } from '../../src/js/data/db.js';
@@ -36,12 +40,15 @@ async function run() {
 
   const today = todayLocal();
   const day = (n) => addDays(today, n);
-  const stamp = new Date().toISOString();
   const adapter = createIdbAdapter();
-  const todo = (id, title, due = today) => ({
-    id, title, due, part: 'morning', groupId: null, priority: 0, recur: null, lastDone: null, createdAt: stamp, updatedAt: stamp,
-  });
   const TITLES = { milk: 'Buy milk', mom: 'Call mom', a: 'Alpha', b: 'Bravo', c: 'Charlie', d: 'Delta', e: 'Echo', f: 'Foxtrot', g: 'Golf', h: 'Hotel' };
+  // Each todo has its own time of making, in the order of the ids, as real todos do: the list sorts by it, so a
+  // checked-off row keeps its place.
+  const madeAt = Date.now() - 60000;
+  const todo = (id, title, due = today) => {
+    const stamp = new Date(madeAt + Object.keys(TITLES).sort().indexOf(id) * 1000).toISOString();
+    return { id, title, due, part: 'morning', groupId: null, priority: 0, recur: null, lastDone: null, createdAt: stamp, updatedAt: stamp };
+  };
   await adapter.commit([
     ...Object.entries(TITLES).map(([id, title]) => ({ store: 'todos', type: 'put', value: todo(id, title) })),
     { store: 'todos', type: 'put', value: todo('later', 'Later on', day(3)) },
@@ -65,12 +72,12 @@ async function run() {
   const app = $('app');
   const box = (node) => node.getBoundingClientRect();
 
-  // The app's own 5000 and 8000 ms timers are held here; everything else runs as usual.
+  // The app's own 150, 5000 and 8000 ms timers are held here; everything else runs as usual.
   const held = [];
   const realSet = win.setTimeout.bind(win);
   const realClear = win.clearTimeout.bind(win);
   win.setTimeout = (fn, ms, ...args) => {
-    if (ms !== 5000 && ms !== 8000) return realSet(fn, ms, ...args);
+    if (![150, 5000, 8000].includes(ms)) return realSet(fn, ms, ...args);
     const timer = { id: `held-${held.length + 1}`, ms, fn, state: 'live' };
     held.push(timer);
     return timer.id;
@@ -80,27 +87,38 @@ async function run() {
     if (!timer) { realClear(id); return; }
     if (timer.state === 'live') timer.state = 'cleared';
   };
-  const live = () => held.filter((t) => t.state === 'live');
   const fire = (timer) => { timer.state = 'fired'; timer.fn(); };
+  // A notice's time on screen, and the waits before one shows.
+  const live = () => held.filter((t) => t.state === 'live' && t.ms !== 150);
   const liveSummary = () => live().map((t) => t.ms).join() || 'none';
+  const asked = () => held.filter((t) => t.ms !== 150).length;
+  const waits = () => held.filter((t) => t.state === 'live' && t.ms === 150);
+  const fireWaits = () => { for (const timer of waits()) fire(timer); };
 
   const text = () => $('noticeText')?.textContent;
   const undoBtn = () => $('noticeUndo');
   const row = (id) => doc.querySelector(`#list .row:not(.done)[data-id="${id}"]`);
 
-  // Resolves once the sheet's close event has come, and then `after` ms more (the notice waits 150 ms for the sheet).
-  // Call it before the tap that closes the sheet.
-  const closed = (what, after = 400) => new Promise((resolve) => {
+  // Resolves once the sheet's close event has come. Unless told to hold, it then lets the waiting notice through
+  // (fires the held 150 ms timers) and gives the page a moment to draw it. Call it before the tap that closes the sheet.
+  const closed = (what, { hold = false } = {}) => new Promise((resolve) => {
     const limit = setTimeout(() => { failures.push(`the sheet did not close after ${what}`); resolve(false); }, 5000);
-    sheet.addEventListener('close', () => { clearTimeout(limit); setTimeout(() => resolve(true), after); }, { once: true });
+    sheet.addEventListener('close', () => {
+      clearTimeout(limit);
+      setTimeout(() => {
+        if (hold) { resolve(true); return; }
+        fireWaits();
+        setTimeout(() => resolve(true), 50);
+      }, 0);
+    }, { once: true });
   });
   async function openEdit(id) {
     doc.dispatchEvent(new win.CustomEvent('planner:edit', { detail: { id } }));
     return until(() => sheet.open, `the edit sheet for ${id}`);
   }
-  async function del(id, after) {
+  async function del(id, opts) {
     if (!await openEdit(id)) return false;
-    const done = closed(`deleting ${id}`, after);
+    const done = closed(`deleting ${id}`, opts);
     $('deleteBtn').click();
     return done;
   }
@@ -140,11 +158,11 @@ async function run() {
   new win.MutationObserver(() => { if (text()) textWhileOpen.push(sheet.open); })
     .observe($('noticeText'), { childList: true, characterData: true, subtree: true });
   const before = await saved('milk');
-  if (!await del('milk', 0)) return;
-  // Not yet: the sheet's close and the focus move that follows it come first.
+  if (!await del('milk', { hold: true })) return;
+  // Not yet: the sheet's close and the focus move that follows it come first, and the notice waits out its 150 ms.
   check(text() === '', `the notice text was already "${text()}" as the sheet closed`);
-  await wait(80);
-  check(text() === '', `the notice text was already "${text()}" 80 ms after the sheet closed`);
+  check(waits().length > 0, 'no 150 ms wait was asked for before the notice');
+  fireWaits();
   await until(() => text(), 'the notice after a delete');
   check(!await saved('milk'), 'Delete left the todo in the database');
   check(text() === deletedText('Buy milk'), `after a delete the notice line reads "${text()}", not "${deletedText('Buy milk')}"`);
@@ -156,9 +174,17 @@ async function run() {
   check(textWhileOpen.length > 0 && !textWhileOpen.includes(true), `the notice text changed while the sheet was still open (${textWhileOpen.join()})`);
   check(liveSummary() === '8000', `after a delete the notice's timers are ${liveSummary()}, not one of 8000`);
 
-  // 3. Undo, from the keyboard: the todo is back as it was, the notice is gone, and focus is on its row.
+  // 3. Undo, from the keyboard: the todo is back as it was, the notice is gone, and focus is on its row. A second
+  // press before the first has saved does nothing: the todo is written once.
   const firstTimer = live()[0];
+  let writes = 0;
+  const realPut = win.IDBObjectStore.prototype.put;
+  win.IDBObjectStore.prototype.put = function put(...args) {
+    if (this.name === 'todos') writes += 1;
+    return realPut.apply(this, args);
+  };
   undoBtn().focus();
+  undoBtn().click();
   undoBtn().click();
   const back = await until(() => saved('milk'), 'Undo to put the todo back');
   check(back && ['id', 'title', 'due', 'recur', 'createdAt'].every((k) => JSON.stringify(back[k]) === JSON.stringify(before[k])), `Undo put back ${JSON.stringify(back)}, not ${JSON.stringify(before)}`);
@@ -166,6 +192,9 @@ async function run() {
   check(firstTimer?.state === 'cleared', `after Undo the notice's timer is ${firstTimer?.state}`);
   await until(() => row('milk'), 'the restored row');
   check(doc.activeElement === row('milk')?.querySelector('.task'), `after Undo focus is on ${doc.activeElement?.id || doc.activeElement?.className || doc.activeElement?.tagName}, not the restored todo`);
+  await wait(100);
+  win.IDBObjectStore.prototype.put = realPut;
+  check(writes === 1, `two quick presses of Undo wrote the todo ${writes} times`);
 
   // 4. The notice ends by itself and the delete stands. It doesn't end while Undo has focus.
   if (!await del('milk')) return;
@@ -186,9 +215,10 @@ async function run() {
   // 5. A second delete replaces the first notice; its Undo puts back the second todo only.
   if (!await del('a')) return;
   const timerA = live()[0];
-  if (!await del('b', 0)) return;
+  if (!await del('b', { hold: true })) return;
   // The first notice is gone as soon as the second delete is known, so its Undo can't be tapped in the wait.
   check(text() === '' && !undoBtn(), `as the sheet closed on a second delete the notice line still read "${text()}"${undoBtn() ? ' with Undo' : ''}`);
+  fireWaits();
   await until(() => text(), 'the notice after the second delete');
   check(text() === deletedText('Bravo'), `after two deletes the notice line reads "${text()}"`);
   check(timerA?.state === 'cleared' && liveSummary() === '8000', `after two deletes the first timer is ${timerA?.state} and the live ones are ${liveSummary()}`);
@@ -212,21 +242,29 @@ async function run() {
   await wait(100);
   const restored = row(lastId) && box(row(lastId));
   check(restored && restored.top >= box(app).top && restored.bottom <= box(app).bottom && app.scrollTop > 0, `the restored row is at ${restored?.top} to ${restored?.bottom} in a box ${box(app).top} to ${box(app).bottom}, scrolled ${app.scrollTop}`);
-  // A row sitting in the bottom of the box, where the notice line and the + button are, is scrolled clear of them
-  // when it takes keyboard focus.
+  // A todo in the bottom of the box, beside the + button, checked off and unchecked by a tap: the list keeps its
+  // place. (The redraw focuses the tapped row again; a scroll padding for the notice line made that a jump.)
+  doc.activeElement?.blur();
   const under = doc.querySelectorAll('#list .today .row:not(.done)')[3];
+  const underId = under.dataset.id;
   app.scrollTop += box(under).top - (box(app).bottom - 60);
   check(box(under).bottom <= box(app).bottom && box(under).top > box(app).bottom - 80, `test arrangement: the row is at ${box(under).top} to ${box(under).bottom}, not in the bottom 80px of a box ending at ${box(app).bottom}`);
-  under.querySelector('.task').focus();
+  const place = app.scrollTop;
+  under.querySelector('.task').click();
+  if (!await until(() => doc.querySelector(`#list .row.done[data-id="${underId}"]`), 'the tapped row to be struck')) return;
   await wait(100);
-  check(box(under).bottom <= box(app).bottom - 79, `a focused row ends at ${box(under).bottom}, under the + button's row (the box ends at ${box(app).bottom})`);
+  check(app.scrollTop === place, `a check-off near the bottom moved the list from ${place} to ${app.scrollTop}`);
+  doc.querySelector(`#list .row.done[data-id="${underId}"] .task`).click();
+  if (!await until(() => row(underId), 'the tapped row to be unstruck')) return;
+  await wait(100);
+  check(app.scrollTop === place, `undoing a check-off near the bottom moved the list from ${place} to ${app.scrollTop}`);
   frame.style.height = '700px';
   await wait(100);
 
   // 7. With Upcoming shown, saving a todo for later says nothing: the Upcoming count shows it.
-  let from = held.length;
+  let from = asked();
   if (!await addNew('For tomorrow, Upcoming shown', () => pick('due', 'tomorrow'))) return;
-  check(text() === '' && held.length === from, `with Upcoming shown, a todo saved for tomorrow gave "${text()}"`);
+  check(text() === '' && asked() === from, `with Upcoming shown, a todo saved for tomorrow gave "${text()}"`);
 
   // 8. With Upcoming off, it says when: tomorrow, a weekday within the week, a date after that.
   $('showUpcoming').click();
@@ -256,16 +294,16 @@ async function run() {
   // No notice for a todo due today, or for a new name.
   for (const timer of live()) fire(timer);
   await until(() => text() === '', 'the Saved notice to end with its timer');
-  from = held.length;
+  from = asked();
   if (!await addNew('Due today')) return;
-  check(text() === '' && held.length === from, `a new todo due today gave "${text()}"`);
+  check(text() === '' && asked() === from, `a new todo due today gave "${text()}"`);
   if (!await openEdit('d')) return;
   $('todoText').textContent = 'Delta, renamed';
   done = closed('renaming Delta');
   $('sheetDone').click();
   if (!await done) return;
   check((await saved('d'))?.title === 'Delta, renamed', 'test arrangement: the rename did not save');
-  check(text() === '' && held.length === from, `a rename gave "${text()}"`);
+  check(text() === '' && asked() === from, `a rename gave "${text()}"`);
 
   // 9. The newest notice wins, also over an Undo.
   if (!await del('d')) return;
@@ -281,9 +319,12 @@ async function run() {
   await until(() => text() === '', 'the notice to go when the app is left');
   check(!undoBtn() && liveSummary() === 'none', `after leaving, Undo is ${undoBtn() ? 'still there' : 'gone'} and the timers are ${liveSummary()}`);
   check(!await saved('e'), 'leaving the app put the todo back');
-  if (!await del('f', 0)) return;
+  if (!await del('f', { hold: true })) return;
+  const onItsWay = waits();
   leaveApp();
-  await wait(400);
+  check(onItsWay.some((t) => t.state === 'cleared'), 'leaving the app did not call off the notice that was on its way');
+  fireWaits();
+  await wait(100);
   check(text() === '' && liveSummary() === 'none', `a notice on its way when the app was left still came: "${text()}"`);
   // Undo had focus, and the first row is struck: focus ends on a todo that stays, not on the page.
   doc.querySelector('#list .today .row:not(.done) .task').click();

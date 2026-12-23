@@ -124,8 +124,6 @@ button { cursor: pointer; }
   flex-direction: column;
   padding: calc(env(safe-area-inset-top) + 24px) 0
            calc(env(safe-area-inset-bottom) + 80px); /* clears the + button */
-  /* A row scrolled to for keyboard focus stops above the + button and the notice line, not under them. */
-  scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 80px);
 }
 #app > * { flex-shrink: 0; }
 #app[hidden] { display: none; }
@@ -321,7 +319,9 @@ button { cursor: pointer; }
 /* The notice line: a ruled bar across the bottom, exactly as tall as the space #app keeps clear for the + button, so
    at the end of the list it covers nothing and rows scrolling by pass under its top rule. Empty, it is see-through
    and lets taps by; it is never display:none (its text is a status region). Shown, it takes taps, so none reaches a
-   row under it. The + button comes later in the page and stays on top. */
+   row under it. The + button comes later in the page and stays on top.
+   No scroll-padding on #app to keep focused rows clear of it: a redraw focuses the tapped row again, and with the
+   padding the browser then scrolls a row in the bottom 80px to the middle of the screen on every check-off. */
 .notice {
   box-sizing: border-box;
   position: fixed;
