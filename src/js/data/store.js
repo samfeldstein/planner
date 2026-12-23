@@ -252,13 +252,16 @@ export function createStore({
     },
 
     // `parsed` comes from parseBackup, so it is already validated.
+    // Memory is built from what was written, not read back: a read that failed after the write would leave the old
+    // todos in memory over the imported database. The adapter keeps its other meta keys, so memory keeps them too.
     replaceAll: queued(async (parsed) => {
-      await adapter.replaceAll({
+      const data = {
         todos: parsed.todos,
         groups: numberGroups(parsed.groups).groups, // a backup may have groups without an order
         meta: { lastBackupAt: parsed.exportedAt },
-      });
-      load(await adapter.load());
+      };
+      await adapter.replaceAll(data);
+      load({ ...data, meta: { ...Object.fromEntries(meta), ...data.meta } });
       emit({ type: 'import', ids: [] });
     }),
   };

@@ -22,4 +22,5 @@ try {
 }
 window.__result = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS';
 document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
 </script>

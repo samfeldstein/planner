@@ -109,6 +109,66 @@ test('import replaces everything and sets lastBackupAt to the file date (cases 4
   assert.equal(store.lastBackupAt(), '2026-10-25T10:00:00.000Z');
 });
 
+// "Memory" below is the store's own copy of the data; the adapter stands in for the database.
+test('an import builds memory from what it wrote, so a failed read afterwards cannot leave the old todos (issue 5)', async () => {
+  const { store, adapter } = await makeEnv();
+  await store.addTodo({ title: 'old' });
+  const parsed = parseBackup(JSON.stringify(base()));
+  const seen = [];
+  store.on((e) => { if (e.type === 'import') seen.push(store.todos().map((t) => t.title)); });
+  const read = adapter.load;
+  adapter.load = async () => { throw new Error('simulated read failure'); };
+
+  await store.replaceAll(parsed);
+  assert.deepEqual(seen, [['Pay rent']], 'one import event, sent once memory holds the backup');
+  assert.deepEqual(store.groups().map((g) => g.name), ['Work']);
+  assert.equal(store.lastBackupAt(), '2026-10-25T10:00:00.000Z');
+
+  adapter.load = read;
+  assert.deepEqual((await adapter.load()).todos.map((t) => t.title), ['Pay rent']);
+});
+
+test('after an import, memory holds what a fresh launch reads from the database (issue 5)', async () => {
+  const env = await makeEnv();
+  const { store } = env;
+  await store.addTodo({ title: 'old' }); // sets firstWriteAt
+  const file = base();
+  file.exportedAt = '2026-10-20T10:00:00.000Z'; // over a week before the test clock in every test time zone
+  file.groups = [{ id: 'g1', name: 'Work', createdAt: 'x' }, { id: 'g2', name: 'Home', createdAt: 'y' }]; // no order
+  await store.replaceAll(parseBackup(JSON.stringify(file)));
+
+  const fresh = await env.reopen(); // a second store on the same database, as a launch would make
+  // A launch reads records in id order; right after an import memory has the todos in the file's order and the
+  // groups in the order they were numbered. Lists sort on their own keys, so the comparison is by id.
+  const byId = (snap) => JSON.stringify({
+    todos: [...snap.todos].sort((a, b) => a.id.localeCompare(b.id)),
+    groups: [...snap.groups].sort((a, b) => a.id.localeCompare(b.id)),
+  });
+  assert.equal(byId(store.snapshot()), byId(fresh.snapshot()));
+  assert.deepEqual(store.groups().map((g) => g.order).sort(), [1, 2], 'groups in memory are numbered');
+  assert.equal(store.lastBackupAt(), '2026-10-20T10:00:00.000Z');
+  assert.equal(store.lastBackupAt(), fresh.lastBackupAt());
+  assert.equal(store.backupStale(), true);
+  assert.equal(fresh.backupStale(), true);
+});
+
+test('an import keeps the other saved facts in memory, and the backup date becomes the file\'s (issue 5)', async () => {
+  const { store, adapter } = await makeEnv();
+  await store.addTodo({ title: 'old' }); // sets firstWriteAt
+  await store.markBackedUp(); // a newer backup date than the file's, which the import must replace in memory too
+  const first = (await adapter.load()).meta.firstWriteAt;
+  await store.replaceAll(parseBackup(JSON.stringify(base())));
+  assert.equal(store.lastBackupAt(), '2026-10-25T10:00:00.000Z');
+  assert.equal((await adapter.load()).meta.lastBackupAt, '2026-10-25T10:00:00.000Z');
+
+  const commit = adapter.commit;
+  const written = [];
+  adapter.commit = (ops) => { written.push(...ops); return commit(ops); };
+  await store.addTodo({ title: 'after the import' });
+  assert.deepEqual(written.filter((op) => op.store === 'meta'), [], 'memory still knows firstWriteAt');
+  assert.equal((await adapter.load()).meta.firstWriteAt, first);
+});
+
 test('a cancelled export never calls markBackedUp, so lastBackupAt is unchanged (case 44)', async () => {
   const { store } = await makeEnv();
   await store.addTodo({ title: 'x' });
