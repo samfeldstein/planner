@@ -1,31 +1,70 @@
 # Release
 
-One repo. `src/` is the source; `docs/` is the built site that GitHub Pages serves. Never edit `docs/` by hand: every build rewrites it.
+One repo. A merge to `main` is a release: Cloudflare Workers Builds builds it and deploys it to https://planner.samfeldstein.com/. Nothing is deployed by hand, and there is no release command.
 
 ## Every release
 
-1. On the phone, export a backup first if the DB version changed.
-2. Commit your changes.
-3. `npm run release` (runs `npm test`, `node build.mjs`, commits `docs/`, pushes).
+1. If the database version changed (IndexedDB's number, in `src/js/data/migrations.js`), export a backup on the phone before you merge.
+2. Run `npm test` and `npm run test:browser`. The browser tests need Chrome, so the deploy build doesn't run them.
+3. Merge to `main`. Cloudflare runs `npm test` and then `npx wrangler deploy`. A failing test stops the deploy, and the running release stays up.
+4. Check the build's result in the Cloudflare dashboard (Workers & Pages, `planner`). A failed build may not send an email.
+5. Run `node tools/check-live.mjs`. It compares every file the live site serves with the list in `sw.js`, and checks the redirects and the 404. Every line should say PASS. A WARN on the `http://` line means the page is also served over http; the app goes to https itself, so nothing breaks.
 
-The installed app picks up the new version when it is next opened or resumed (see `src/js/features/updates.js`).
+If step 5 fails right after a deploy, wait a minute and run it again: Cloudflare can serve files from two releases while a deploy is under way.
+
+The installed app checks for a new version when it is opened or resumed. It downloads the whole release, checks every file, and switches the next time it is hidden with no sheet or Options open. If any file is missing or wrong it keeps the version it has and tries again later. Options, Check for updates switches at once.
+
+## Build settings
+
+In Cloudflare, on the Worker `planner`, Settings, Builds:
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Build command | `npm test` |
+| Deploy command | `npx wrangler deploy` |
+| Builds for other branches | off |
+
+The Worker's name must match `name` in `wrangler.jsonc`, or the build fails. `npm test` leaves the built app in `dist/`, which is what the deploy uploads. `.nvmrc` picks the Node version.
+
+**No branch previews yet.** Previews should sit behind a sign-in, and an installed app's manifest and service worker requests can't pass one. How to preview a change on the phone is still open. Until then, test locally (`README.md`).
+
+## Rolling back
+
+Revert the change on `main`, which deploys the older code as a new release. Cloudflare's own rollback (the Worker, Deployments) is quicker, but the next merge to `main` deploys whatever `main` holds, so revert there too.
+
+Both are safe while the database version is unchanged. If it changed, older code can't open the newer database, so don't roll back: fix it with a new release.
 
 ## The push Worker
 
-`push/` is deployed separately with wrangler (steps in `push/README.md`), never by `npm run release`, and the Pages build never includes it. Redeploy it only when `push/` changes: `cd push && npx wrangler deploy`. After the first deploy, `PUSH_URL` and `VAPID_PUBLIC` in `src/js/features/badge.js` and the CSP's `connect-src` in `src/index.html` must be filled in before the app shows the Badge block.
+`push/` is deployed separately and by hand, never by a merge. Redeploy it only when `push/` changes: `cd push && npx wrangler deploy`. Setup and notes are in `push/README.md`.
 
-## First-time Pages setup
+## Moving from the GitHub Pages app
 
-The repo must be public and named `planner` (the manifest id is `/planner/`; never rename it). Serve from `main`, folder `/docs`:
+The old app at https://samfeldstein.github.io/planner/ and the new one are separate installs with separate data. Nothing moves by itself; a backup file carries the todos and groups across. Run `node tools/check-live.mjs` before you start.
 
-`gh api -X POST repos/{owner}/planner/pages -f 'source[branch]=main' -f 'source[path]=/docs'`
+On the phone:
 
-If Pages already exists, change the source instead (`-X PUT`, same fields).
+1. In the old app, open Options. If the badge is on, turn it off, or both apps will send the morning notification.
+2. Still in Options, tap Back up and save the file.
+3. Move the old app's icon to another Home Screen page. Both apps have the same name and icon.
+4. Open https://planner.samfeldstein.com/ in Safari, tap Share, and choose Add to Home Screen.
+5. Open the new app from the Home Screen. Tap Options, then Import backup, and choose the file.
+6. Check the todos and groups against the old app.
+7. Turn the badge on in the new app's Options. The push Worker must have been deployed with the new address first (`push/README.md`).
+8. Use only the new app from here, since changes in one don't reach the other. Keep the old one until you're satisfied. Deleting it deletes its data.
+
+What doesn't come across:
+
+- Today's checked-off todos. The "n of m" count restarts that day.
+- The Show Upcoming setting.
+- The badge. It has to be turned on again (step 7).
 
 ## Rules
 
-- **Rolling back:** an older release may reject a backup that holds a group named "Other".
-- **Account hygiene:** every Pages project site on the account shares one origin (`<user>.github.io`), so they share storage. Keep no other untrusted or experimental Pages sites on this account.
-- **No staging site:** it would share the origin. Test locally with `planner-app` or a built copy.
-- **Build fails on purpose** if `src/` holds anything outside the allowlist (see `ALLOWED` in `build.mjs`).
+- **The old app is frozen.** Never edit or rebuild `docs/`. GitHub Pages republishes it on every push to `main`, and `tests/old-app.test.js` fails if a file in it changes.
+- **Keep the repo public and named `planner`** while the old app is in use. Its address depends on the name.
+- **Account hygiene:** every GitHub Pages site on the account shares the old app's origin (`<user>.github.io`), so they share its storage. Keep no other untrusted or experimental Pages sites there while the old app is in use.
+- **The build fails on purpose** if `dist/` holds anything outside the allowlist in `tools/stamp.mjs`. That includes a `_headers` file.
+- **iOS launch images:** the app has none. If they are added later, it may have to be removed from the Home Screen and added again to show them. Removing it deletes its data, so export a backup first.
 - **Personal data stays out:** `.gitignore` lists the old-app export and import files. Keep any new personal file listed there.

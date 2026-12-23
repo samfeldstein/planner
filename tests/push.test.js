@@ -128,6 +128,19 @@ test('the preflight answers 204 with the matching origin', async () => {
   assert.equal(other.headers.get('access-control-allow-origin'), null);
 });
 
+test('the new app\'s address gets CORS headers on every reply, and so does the old one; an unlisted origin does not', async () => {
+  const env = await makeEnv();
+  const allowed = async (req) => (await worker.fetch(req, env)).headers.get('access-control-allow-origin');
+  const preflight = (origin) => new Request('https://w.test/subscribe', { method: 'OPTIONS', headers: { origin } });
+  for (const origin of ['https://planner.samfeldstein.com', 'https://samfeldstein.github.io', 'http://localhost:8766']) {
+    assert.equal(await allowed(preflight(origin)), origin);
+    assert.equal(await allowed(post('/subscribe', body(), { origin })), origin);
+  }
+  for (const origin of ['http://planner.samfeldstein.com', 'https://samfeldstein.com', 'https://planner.samfeldstein.com.evil.example']) {
+    assert.equal(await allowed(preflight(origin)), null, origin);
+  }
+});
+
 test('subscribe stores once, skips an unchanged repeat, rejects bad bodies, and unsubscribe removes', async () => {
   const env = await makeEnv();
   assert.equal((await worker.fetch(post('/subscribe', body()), env)).status, 204);

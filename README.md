@@ -1,37 +1,52 @@
 # Planner
 
-An iPhone PWA for todos: installable, offline, no accounts, no dependencies. The one optional server piece is a small push Worker (`push/`) for the daily badge and notification. Data lives in the browser (IndexedDB); export and import are plain JSON.
+An iPhone PWA for todos: installable, offline, no accounts, and nothing loaded from other hosts. Data lives in the browser (IndexedDB); export and import are plain JSON. The one optional server piece is a small push Worker (`push/`) for the daily badge and notification.
 
-Live: https://samfeldstein.github.io/planner/
+Live: https://planner.samfeldstein.com/
+
+It is built with Astro and Svelte into static files, served by a Cloudflare Worker with no script. The dependencies are all dev dependencies: `astro`, `svelte`, `@astrojs/svelte`, and `wrangler`.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/` | The app: plain HTML, CSS, and ES modules |
-| `push/` | The optional push Worker for the daily badge (Cloudflare; see `push/README.md`) |
-| `tests/` | Node's built-in test runner |
-| `build.mjs` | Copies an allowlist from `src/` to `docs/`, stamps a content-hash version |
-| `docs/` | Built site served by GitHub Pages (generated) |
-| `tools/` | Dev server, icon generator, one-off importer |
+| `src/pages/index.astro` | The one page: the head, the install guide, and the app's mount point |
+| `src/components/` | The screens, drawn by one Svelte island (`App.svelte`) |
+| `src/js/` | Plain ES modules: dates and repeats (`core/`), storage and backup (`data/`), and the rest of the app |
+| `public/` | Copied into the build as is: CSS, fonts, icons, the manifest, and the service worker (`sw.js`) |
+| `astro.config.mjs` | Build settings and the page's Content Security Policy (CSP) |
+| `wrangler.jsonc` | The Cloudflare Worker `planner` that serves `dist/` |
+| `dist/` | The built app (generated, not committed) |
+| `push/` | The optional push Worker for the daily badge (see `push/README.md`) |
+| `tests/` | Node's built-in test runner; `tests/browser/` holds the pages run in headless Chrome |
+| `tools/` | The release stamp, build and live checks, the browser test runner, the icon generator, and a one-off importer |
+| `docs/` | The old app, frozen (below) |
 | `plans/`, `design.md` | Design notes |
 
-Open items are [GitHub issues](https://github.com/samfeldstein/planner/issues).
+Open items are [GitHub issues](https://github.com/samfeldstein/planner/issues). Deploying is in `RELEASE.md`.
+
+**The old app:** `docs/` is the last plain HTML release, still served by GitHub Pages at https://samfeldstein.github.io/planner/ with its own separate data. It is frozen: never edit or rebuild it. A test compares it with a saved copy. `RELEASE.md` has the steps for moving from it.
 
 ## Run
 
+Needs Node 22.23.4 or later.
+
 ```bash
-npm run dev    # dev server with live reload on :8766
-npm test       # tests in five timezones
+npm install
+npm run dev            # dev server with live reload on :8766
+npm test               # tests in five timezones, then a build and checks on it
+npm run test:browser   # builds, then runs the browser tests in headless Chrome
 ```
 
-**On your phone:** run `npm run dev` and open the "On your phone" address it prints, in Safari on the same Wi-Fi (allow node through the Mac's firewall if asked). Edits reload the page. It's a Safari tab on plain http, so there's no service worker (no offline, badge, or update check), its data is separate from the installed app (start empty, or import a backup), and it's lost if the Mac's address changes. A swipe that starts at the screen's left edge may go back a page in Safari.
+The browser tests look for Chrome at its usual place on a Mac. Anywhere else, set `CHROME` to the browser binary. As root in a container, also set `CI=1`.
+
+**On your phone:** run `npm run dev` and open the network address it prints, in Safari on the same Wi-Fi (allow node through the Mac's firewall if asked). It has to be a private address (`192.168.…`, `10.…`, or `172.16.…` to `172.31.…`); the app won't run on any other http address. Edits reload the page. It's a Safari tab on plain http, so there's no service worker (no offline, badge, or update check), its data is separate from the installed app (start empty, or import a backup), and it's lost if the Mac's address changes. A swipe that starts at the screen's left edge may go back a page in Safari.
 
 ## Fork it
 
-1. Fork, then enable Pages from `main`, folder `/docs`.
-2. If you rename the repo, change the `id` in `src/manifest.webmanifest` (`/planner/`) to match.
-3. `npm run release` builds and pushes.
+1. Fork, then put your own address in `site` in `astro.config.mjs` and in `routes` in `wrangler.jsonc`. The domain has to be on your Cloudflare account.
+2. Set up your own push Worker with `push/README.md`, with your address in `ORIGINS` in `push/index.js`. The app ships pointing at the one named in `src/js/features/badge.js`, which only answers this app's addresses.
+3. Connect the repo to Cloudflare Workers Builds with the settings in `RELEASE.md`. A push to `main` then builds and deploys.
 
 ## License
 
