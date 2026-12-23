@@ -71,16 +71,16 @@ Then, on the phone, once `node tools/check-live.mjs` passes for the new address:
 4. Open the new address in Safari, tap Share, and choose Add to Home Screen.
 5. Open the new app from the Home Screen. Tap Options, then Import backup, and choose the file.
 6. Check the todos and groups against the old app.
-7. Turn the badge on in the new app's Options. The push Worker must have been deployed with the new address first (step 3 above).
+7. Turn the badge on in the new app's Options. The push Worker must have been deployed with the new address first (step 3 of the list before the move).
 8. Use only the new app from here, since changes in one don't reach the other. Keep the old one until you're satisfied. Deleting it deletes its data.
 
 What doesn't come across:
 
 - Today's checked-off todos. The "n of m" count restarts that day.
 - The Show Upcoming setting.
-- The badge. It has to be turned on again (step 7).
+- The badge. It has to be turned on again (phone step 7).
 
-Once the phone has moved, take the old address out of `ORIGINS` and the tests, and redeploy the push Worker. Not before: the badge is turned off through it (step 1).
+Once the phone has moved, take the old address out of `ORIGINS` and the tests, and redeploy the push Worker. Not before: the badge is turned off through it (phone step 1).
 
 The address is written only in the places named above, apart from the docs. The page asks search engines not to list it (`<meta name="robots" content="noindex">` in `src/pages/index.astro`). If the app goes public, take that out along with the check for it in `tools/check-build.mjs`, which fails the build without it.
 

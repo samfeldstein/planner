@@ -7,7 +7,8 @@
 // Import backup, through the real app (/) on empty storage: a backup file with groups, repeats, a checked-off todo, top
 // priority, a future date and a title outside ASCII arrives with every field as it was, is drawn, and is the same at
 // the next launch. Then a format 1 backup is imported and upgraded. Backup and import are the only way to recover the
-// todos and the only way to move them to another address, and this is the one page that takes a whole file through it.
+// todos and the only way to move them to another address. Other pages import a one-todo file; only this one presses
+// the Import button and checks groups, repeats and every stored field, at the next launch too, and a format 1 file.
 // The files are written out here, not made with the app's own backup code, so the page also pins the file format.
 // Reads IndexedDB directly, not through the app's db.js, so a fault there can't hide itself.
 import { addDays, todayLocal, weekday } from '../../src/js/core/date.js';
@@ -106,9 +107,10 @@ async function shows(want, what) {
   failures.push(...diff(want, screen(), `${what}, on screen`));
 }
 
-// The backup file: what someone's app might hold. Every field is there, and none sits at the value an import would
-// fall back to: parts other than Morning, edits later than the making, the groups in an order that isn't A to Z, and
-// two todos due the same day whose ids sort against the order they were made in (the list sorts by when).
+// The backup file: what someone's app might hold. Every field is there, and each differs in at least one record from
+// the value an import would fall back to: parts other than Morning, edits later than the making, the groups in an
+// order that is neither A to Z nor their place in the file, and two todos due the same day whose ids sort against the
+// order they were made in (the list sorts by when).
 function backupFile(today) {
   const at = (day, hour) => `2026-11-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:15:30.000Z`;
   const plantDays = [weekday(today), weekday(addDays(today, 3))].sort((a, b) => a - b);
@@ -125,8 +127,8 @@ function backupFile(today) {
     todo('t-a-gate', 'Fix gate', 7, { due: addDays(today, 40), groupId: 'g-garden', priority: 1, updatedAt: at(22, 12) }),
   ];
   const groups = [
-    { id: 'g-house', name: 'House', order: 1, createdAt: at(5, 9) },
     { id: 'g-garden', name: 'Garden', order: 2, createdAt: at(6, 9) },
+    { id: 'g-house', name: 'House', order: 1, createdAt: at(5, 9) },
   ];
   // Dated three days ago, so a backup time taken from the import can't match it.
   const exportedAt = new Date(Date.now() - 3 * 24 * 36e5).toISOString();
