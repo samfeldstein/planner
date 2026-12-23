@@ -6,7 +6,6 @@
 //   /             a release, the way Cloudflare's docs say it serves dist/: no caching without a check, /index.html
 //                 redirected to /, and a 404 for anything that isn't in the release
 //   /tests/ /src/ the repo's own folders
-//   /old/         the old app's last release (tests/fixtures/release-70697eb65c)
 // A page can switch what / answers:
 //   POST /__serve?build=<name>  which release (below); answers { build, version }
 //   POST /__serve?down=1        503 for everything but these controls, until down=0
@@ -31,7 +30,7 @@ const dist = join(root, 'dist');
 const page = process.argv[2] ?? 'checkoff.html';
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const FOLDERS = [['/old/', join(root, 'tests/fixtures/release-70697eb65c')], ['/tests/', join(root, 'tests')], ['/src/', join(root, 'src')]];
+const FOLDERS = [['/tests/', join(root, 'tests')], ['/src/', join(root, 'src')]];
 
 const temp = await mkdtemp(join(tmpdir(), 'planner-browser-'));
 const profile = join(temp, 'profile');

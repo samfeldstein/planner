@@ -1,13 +1,15 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Moving from the old app by backup and import</title>
+<title>Importing a backup into an empty app</title>
 <pre id="out">running…</pre>
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
-// The move: todos made in the old app's last release (/old/), backed up with that release's own code, and imported into
-// the new app (/) on empty storage, arrive with every field as it was. Then a format 1 backup is imported and upgraded.
+// Import backup, through the real app (/) on empty storage: a backup file with groups, repeats, a checked-off todo, top
+// priority, a future date and a title outside ASCII arrives with every field as it was, is drawn, and is the same at
+// the next launch. Then a format 1 backup is imported and upgraded. Backup and import are the only way to recover the
+// todos and the only way to move them to another address, and this is the one page that takes a whole file through it.
+// The files are written out here, not made with the app's own backup code, so the page also pins the file format.
 // Reads IndexedDB directly, not through the app's db.js, so a fault there can't hide itself.
-import { serializeBackup } from '/old/js/data/backup.js';
 import { addDays, todayLocal, weekday } from '../../src/js/core/date.js';
 import { mediumDate, recurSummary, shortDate } from '../../src/js/ui/format.js';
 
@@ -77,7 +79,6 @@ async function load(url) {
   await loaded;
   win = frame.contentWindow;
   doc = frame.contentDocument;
-  if (url === 'about:blank') return;
   win.addEventListener('error', (e) => failures.push(`${url} page error: ${e.message}`));
   win.addEventListener('unhandledrejection', (e) => failures.push(`${url} unhandled rejection: ${e.reason}`));
   const logError = win.console.error.bind(win.console);
@@ -105,93 +106,31 @@ async function shows(want, what) {
   failures.push(...diff(want, screen(), `${what}, on screen`));
 }
 
-// Fills the open sheet as a person would, and saves it.
-async function fillSheet({ title, date, repeat, alsoOn, group, newGroup, top }) {
-  const pick = (name, value) => doc.querySelector(`#sheet input[name="${name}"][value="${value}"]`).click();
-  const change = (el, value) => { el.value = value; el.dispatchEvent(new win.Event('change', { bubbles: true })); };
-  if (title) $('todoText').textContent = title;
-  if (date) change($('dateInput'), date);
-  if (repeat) pick('repeat', repeat);
-  if (alsoOn !== undefined) pick('weekday', alsoOn);
-  if (group) change($('group'), [...$('group').options].find((o) => o.text === group).value);
-  if (newGroup) { change($('group'), '__new__'); $('newGroup').value = newGroup; }
-  if (top) $('priority').click();
-  $('submitBtn').click();
-  await until(() => !$('sheet').open, `the sheet to close after saving "${title}" (${$('formError').textContent})`);
-}
-async function add(todo) {
-  $('addBtn').click();
-  check($('sheet').open, `old app: + did not open the sheet for "${todo.title}"`);
-  await fillSheet(todo);
-}
-
-const found = (data, title) => data.todos.find((t) => t.title === title);
-const rowOf = (title) => [...doc.querySelectorAll('#list .today .row')].find((li) => li.querySelector('.title').textContent === title);
-
-// Makes the owner's data in the old app, and returns { todos, groups, backup }: its records and its backup file.
-async function useOldApp(today) {
-  await load('/old/');
-  await add({ title: 'Buy milk' });
-  await add({ title: 'Water plants', repeat: 'weekly', alsoOn: weekday(addDays(today, 3)) }); // today's weekday is on already
-  await add({ title: 'Renew passport', date: addDays(today, 40) });
-  await add({ title: 'Call mom', top: true });
-  await add({ title: 'Change filter', repeat: 'interval', newGroup: 'House' });
-  await add({ title: 'Sweep path', newGroup: 'Garden' });
-  await add({ title: 'Fix gate', group: 'Garden', top: true, date: addDays(today, 40) });
-
-  (await until(() => rowOf('Buy milk'), 'the old row to edit')).querySelector('[data-act="edit"]').click();
-  await until(() => $('sheet').open, 'the old edit sheet');
-  await fillSheet({ title: 'Buy café beans ☕' });
-  rowOf('Water plants').querySelector('.task').click();
-  await until(async () => found(await readDb(), 'Water plants').lastDone, 'the old check-off to save');
-
-  // The data has what the test is about, or comparing it later would prove less than it says.
-  const data = await readDb();
-  const plants = found(data, 'Water plants');
-  const beans = found(data, 'Buy café beans ☕');
-  const filter = found(data, 'Change filter');
-  const arranged = {
-    '7 todos and 2 groups': data.todos.length === 7 && data.groups.length === 2,
-    'groups in the order made': data.groups.every((g) => g.order === (g.name === 'House' ? 1 : 2)),
-    'an edited todo': beans && beans.updatedAt > beans.createdAt,
-    'a checked-off weekly todo': plants.recur?.freq === 'weekly' && plants.recur.weekdays.length === 2 && plants.lastDone === today && plants.due === addDays(today, 3),
-    'an interval todo in a group': filter.recur?.n === 2 && filter.recur.unit === 'days' && filter.groupId === data.groups.find((g) => g.name === 'House').id,
-    'a future todo': found(data, 'Renew passport').due === addDays(today, 40),
-    'a top priority todo': found(data, 'Call mom').priority === 1,
-  };
-  for (const [what, ok] of Object.entries(arranged)) check(ok, `test arrangement: the old app did not save ${what}: ${JSON.stringify(data)}`);
-
+// The backup file: what someone's app might hold. Every field is there, and none sits at the value an import would
+// fall back to: parts other than Morning, edits later than the making, the groups in an order that isn't A to Z, and
+// two todos due the same day whose ids sort against the order they were made in (the list sorts by when).
+function backupFile(today) {
+  const at = (day, hour) => `2026-11-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:15:30.000Z`;
+  const plantDays = [weekday(today), weekday(addDays(today, 3))].sort((a, b) => a - b);
+  const todo = (id, title, made, rest = {}) => ({
+    id, title, due: today, part: 'morning', groupId: null, priority: 0, recur: null, lastDone: null, createdAt: at(made, 9), updatedAt: at(made, 9), ...rest,
+  });
+  const todos = [
+    todo('t-beans', 'Buy café beans ☕', 1, { part: 'afternoon', updatedAt: at(20, 18) }), // made as Buy milk, renamed later
+    todo('t-plants', 'Water plants', 2, { due: addDays(today, 3), recur: { freq: 'weekly', weekdays: plantDays }, lastDone: today, updatedAt: at(21, 7) }),
+    todo('t-z-passport', 'Renew passport', 3, { due: addDays(today, 40), part: 'night' }),
+    todo('t-mom', 'Call mom', 4, { priority: 1 }),
+    todo('t-filter', 'Change filter', 5, { groupId: 'g-house', recur: { freq: 'interval', n: 2, unit: 'days' }, part: 'night' }),
+    todo('t-path', 'Sweep path', 6, { groupId: 'g-garden', part: 'afternoon' }),
+    todo('t-a-gate', 'Fix gate', 7, { due: addDays(today, 40), groupId: 'g-garden', priority: 1, updatedAt: at(22, 12) }),
+  ];
+  const groups = [
+    { id: 'g-house', name: 'House', order: 1, createdAt: at(5, 9) },
+    { id: 'g-garden', name: 'Garden', order: 2, createdAt: at(6, 9) },
+  ];
   // Dated three days ago, so a backup time taken from the import can't match it.
-  const backup = serializeBackup({ todos: data.todos, groups: data.groups }, new Date(Date.now() - 3 * 24 * 36e5));
-
-  // The old app's own Back up button, up to the share sheet, makes the same file.
-  let shared = null;
-  Object.defineProperty(win.navigator, 'canShare', { configurable: true, value: () => true });
-  Object.defineProperty(win.navigator, 'share', { configurable: true, value: async ({ files }) => { [shared] = files; } });
-  $('moreBtn').click();
-  $('exportBtn').click();
-  await until(() => shared, 'the old app to share its backup');
-  await until(async () => (await readDb()).meta.lastBackupAt, 'the old app to record its backup');
-  const { todos, groups, exportedAt, ...rest } = JSON.parse(await shared.text());
-  const { todos: t, groups: g, exportedAt: e, ...builtRest } = JSON.parse(backup.json);
-  sameRecords({ todos: t, groups: g }, { todos, groups }, "the old app's Back up file");
-  failures.push(...diff(builtRest, rest, "the old app's Back up file"));
-  return { ...data, backup };
-}
-
-// The old page is gone first, or it would hold the database open. Leaves nothing, as on a new address.
-async function clearOrigin() {
-  await until(async () => (await navigator.serviceWorker.getRegistration('/old/'))?.active, "the old app's worker to finish installing");
-  await load('about:blank');
-  for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.unregister();
-  let deleted = false;
-  const del = indexedDB.deleteDatabase('planner');
-  del.onsuccess = () => { deleted = true; };
-  await until(() => deleted, 'the old database to be deleted');
-  localStorage.clear();
-  for (const key of await caches.keys()) await caches.delete(key);
-  const left = [...(await indexedDB.databases()).map((d) => d.name), ...Object.keys(localStorage), ...await caches.keys()];
-  if (left.length) throw new Error(`test arrangement: storage was not cleared: ${left}`);
+  const exportedAt = new Date(Date.now() - 3 * 24 * 36e5).toISOString();
+  return { todos, groups, exportedAt, name: 'planner-backup.json', json: JSON.stringify({ app: 'planner', format: 2, exportedAt, todos, groups }) };
 }
 
 // Import backup, through its button, up to the confirm. Returns the confirm's message.
@@ -218,29 +157,28 @@ async function acceptImport(note) {
 
 async function run() {
   const today = todayLocal();
-  const old = await useOldApp(today);
-  const exportedAt = JSON.parse(old.backup.json).exportedAt;
-  await clearOrigin();
+  const file = backupFile(today);
+  const { exportedAt } = file;
 
-  // 1. The new app starts empty.
+  // 1. The app starts empty: each page gets a fresh browser profile.
   await load('/');
   const nothing = { today: [], count: '', upcoming: [], upcomingCount: '', groups: [] };
   const start = await readDb();
-  if (start.todos.length || start.groups.length || diff(nothing, screen(), '').length) throw new Error(`test arrangement: the new app did not start empty: ${JSON.stringify([start, screen()])}`);
+  if (start.todos.length || start.groups.length || diff(nothing, screen(), '').length) throw new Error(`test arrangement: the app did not start empty: ${JSON.stringify([start, screen()])}`);
   check(doc.querySelector('#list .today .empty')?.textContent === 'Nothing due today.' && !$('groupsEmpty').hidden, 'the empty app does not say so');
 
-  // 2. The import: every record as the old app had it.
+  // 2. The import: every record as the file has it.
   let persistCalls = 0;
   Object.defineProperty(win.navigator.storage, 'persisted', { configurable: true, value: async () => persistCalls > 0 });
   Object.defineProperty(win.navigator.storage, 'persist', { configurable: true, value: async () => { persistCalls += 1; return true; } });
-  const message = await chooseFile(old.backup);
+  const message = await chooseFile(file);
   const wantMessage = `Your 0 todos and 0 groups will be replaced by 7 todos and 2 groups from the backup of ${mediumDate(exportedAt)}.`;
   check(message.startsWith(wantMessage), `import confirm: "${message}", not "${wantMessage}"`);
   check(persistCalls === 0, 'storage was asked to persist before the import');
   await acceptImport('Imported 7 todos.');
 
   const imported = await readDb();
-  sameRecords(old, imported, 'after the import');
+  sameRecords(file, imported, 'after the import');
   check(imported.meta.lastBackupAt === exportedAt, `the backup time is ${imported.meta.lastBackupAt}, not the file's ${exportedAt}`);
   check($('backupStatus').textContent === `Last backup: ${mediumDate(exportedAt)}.`, `backup status: "${$('backupStatus').textContent}"`);
   await until(() => persistCalls, 'navigator.storage.persist to be called after the import').catch((err) => failures.push(err.message));
@@ -259,7 +197,7 @@ async function run() {
   // 3. The next launch has the same todos, and leaves the records alone.
   await load('/?again');
   await shows(all, 'at the next launch');
-  sameRecords(old, await readDb(), 'at the next launch');
+  sameRecords(file, await readDb(), 'at the next launch');
 
   // 4. A format 1 backup, from before todos had a part and groups an order. It replaces what is there. A todo in a group
   // named after a part of the day gets that part, and the groups are numbered A to Z.

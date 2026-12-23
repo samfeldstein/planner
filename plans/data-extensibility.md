@@ -1,6 +1,6 @@
 # Data and extensibility plan
 
-> **Historical.** Written before the build; parts are out of date. Current layout: one repo, an Astro app in `src/` and `public/` built into `dist/` and served by Cloudflare (2026-12); `docs/` is the frozen old app that GitHub Pages still serves; group order is the user's own; no bottom bar (inline add); no `Other` group: ungrouped todos have no heading, and "Other" is an ordinary group name (2026-11-28). See [README](../README.md), [RELEASE](../RELEASE.md), [design.md](../design.md).
+> **Historical.** Written before the build; parts are out of date. Current layout: one repo, an Astro app in `src/` and `public/` built into `dist/` and served by Cloudflare (2026-12); the old plain HTML app in `docs/` was removed 2026-12-23 (its last release is commit c49d458); group order is the user's own; no bottom bar (inline add); no `Other` group: ungrouped todos have no heading, and "Other" is an ordinary group name (2026-11-28). See [README](../README.md), [RELEASE](../RELEASE.md), [design.md](../design.md).
 
 Planner PWA, todos only. Scope: IndexedDB schema, migrations, backup, recurrence and rollover, group deletion, and module layout. The spec is final; this plan only fills in how.
 
