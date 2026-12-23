@@ -316,6 +316,32 @@ button { cursor: pointer; }
 .meta.overdue { color: var(--overdue); }
 
 
+/* The notice line: a ruled bar across the bottom, exactly as tall as the space #app keeps clear for the + button, so
+   at the end of the list it covers nothing and rows scrolling by pass under its top rule. Empty, it is see-through
+   and lets taps by; it is never display:none (its text is a status region). Shown, it takes taps, so none reaches a
+   row under it. The + button comes later in the page and stays on top.
+   No scroll-padding on #app to keep focused rows clear of it: a redraw focuses the tapped row again, and with the
+   padding the browser then scrolls a row in the bottom 80px to the middle of the screen on every check-off. */
+.notice {
+  box-sizing: border-box;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: calc(env(safe-area-inset-bottom) + 80px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 calc(env(safe-area-inset-right) + 80px) env(safe-area-inset-bottom) var(--text-x);
+  border-top: 1px solid var(--hairline);
+  background: linear-gradient(var(--margin), var(--margin)) no-repeat var(--margin-x) 0 / 1px 100%, var(--bg);
+  opacity: 0;
+  pointer-events: none;
+}
+.notice.shown { opacity: 1; pointer-events: auto; }
+.notice p { flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
+.notice .text-btn { flex: none; }
+
 /* Round + button, bottom right: opens the sheet for a new todo. */
 .add-btn {
   position: fixed;

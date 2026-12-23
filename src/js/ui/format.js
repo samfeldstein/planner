@@ -1,6 +1,6 @@
 // Display helpers shared by features. Dates arrive as civil "YYYY-MM-DD" strings.
 
-import { parse } from '../core/date.js';
+import { addDays, parse } from '../core/date.js';
 import { repeatChoice } from '../core/edit.js';
 
 const civil = (s) => {
@@ -28,6 +28,16 @@ const medium = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 export const mediumDate = (iso) => medium.format(new Date(iso));
 
 export const daysAgo = (iso, now = new Date()) => Math.floor((now - new Date(iso)) / 864e5);
+
+// The words after "Saved for" in the notice line, for a todo due after today: "tomorrow", then the weekday for the
+// rest of the week ("Friday"), then the date ("Tue, Jan 5"): a week on, the weekday alone would read as this week's.
+export function savedFor(due, today) {
+  if (due === addDays(today, 1)) return 'tomorrow';
+  return due < addDays(today, 7) ? weekdayOnly(due) : shortDate(due);
+}
+
+// The notice line after a delete. A title that closes itself ("Call mom?") gets no second mark.
+export const deletedText = (title) => `Deleted ${title}${/[.!?]$/.test(title) ? '' : '.'}`;
 
 // Sunday is 0; 2026-11-01 is a Sunday.
 const short = new Intl.DateTimeFormat(undefined, { weekday: 'short' });

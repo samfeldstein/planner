@@ -529,3 +529,17 @@ test('a failed write does not block the writes queued behind it', async () => {
   assert.equal(env.store.todo(id).due, '2026-11-01');
   assert.equal(env.store.todo(id).title, 'Water ferns');
 });
+
+test('the delete event carries the deleted record, so a listener can offer to put it back (issue 12)', async () => {
+  const { store } = await makeEnv();
+  const { id } = await store.addTodo({ title: 'Buy milk', due: '2026-11-04' });
+  const before = store.todo(id);
+  const events = [];
+  store.on((e) => events.push(e));
+  await store.deleteTodo(id);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, 'delete');
+  assert.deepEqual(events[0].todo, before);
+  await store.restoreTodo(events[0].todo);
+  assert.deepEqual(store.todo(id), before);
+});

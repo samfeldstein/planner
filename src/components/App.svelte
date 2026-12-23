@@ -19,6 +19,8 @@
                                                   listens and redraws before it returns). At launch Today reads
                                                   localStorage 'planner:showUpcoming' itself: shown unless '0'.
   - #addBtn is in Today's markup, but its click belongs to TodoSheet.
+  - The notice line (#notice, #noticeText, #noticeUndo) is Today's; nothing else writes there. Today learns of a save
+    or a delete from the store's change events; a delete's event carries the deleted record as `todo`.
   - Ids, classes, data-*, ARIA strings and nesting are what the CSS and the browser tests read: add no wrapper elements.
     No style="…" attributes (the CSP blocks them); use style: directives.
 
