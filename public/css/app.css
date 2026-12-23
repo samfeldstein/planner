@@ -132,7 +132,8 @@ button { cursor: pointer; }
    (#app, a dialog) keeps the colour it had when the phone switches between light and dark (issue 4; WebKit's
    fixedContainerEdges, read 2026-12-23, the same code as dialog.screen::backdrop's note below). This bar is what it
    finds instead: short, so its colour is read afresh, and rebuilt on each switch (block to flex), which is what
-   makes WebKit look again. Clipped to text, it paints nothing. Over 10px high, or its colour isn't read. Above the
+   makes WebKit look again. Clipped to text, it paints nothing. With a dialog open, WebKit finds the dialog instead,
+   so a switch then is put right when the last dialog closes. Over 10px high, or its colour isn't read. Above the
    rows (z-index), or a scrolled row is found first. A real element, not #app::before: a hit on a pseudo-element
    counts as its owner. */
 .status-tint {

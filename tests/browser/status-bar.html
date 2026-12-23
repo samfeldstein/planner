@@ -97,7 +97,7 @@ async function run() {
   await scheme('light');
   check(style(tint).display === 'block' && style(tint).backgroundColor === lightColour, 'back in light the tint bar is not as it was');
 
-  // 4. A switch disturbs nothing: a scrolled list, an open sheet, a half-typed todo with the caret in it.
+  // 4. A switch disturbs nothing: a scrolled list, an open sheet, a half-typed todo with the focus in it.
   await seed(40);
   await load();
   if (!await until(() => doc.querySelectorAll('.today .row').length === 40, 'the long list')) return;

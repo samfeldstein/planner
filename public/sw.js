@@ -11,8 +11,9 @@
 const VERSION = '__VERSION__';
 const ASSETS = [/*__ASSETS__*/]; // [path, SHA-256] pairs; the page is './', because Cloudflare redirects index.html
 // A release cache. The prefix is planner2- since the release that began clearing old ones: every cache with it was
-// filled under LOCK, and tidy clears only those. Releases before that filled planner-<hash> with no lock, so those
-// caches are left alone (after a rollback to one of them, nothing would keep tidy off the cache it was filling).
+// filled under LOCK (or by a worker that could not take it, see withLock), and tidy clears only those. Releases
+// before that filled planner-<hash> with no lock, so those caches are left alone (after a rollback to one of them,
+// nothing would keep tidy off the cache it was filling).
 const PREFIX = 'planner2-';
 const CACHE = `${PREFIX}${VERSION}`;
 // Held by an install while it fills its cache, and by tidy while it deletes.
