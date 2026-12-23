@@ -13,7 +13,7 @@ It is built with Astro and Svelte into static files, served by a Cloudflare Work
 | `src/pages/index.astro` | The one page: the head, the install guide, and the app's mount point |
 | `src/components/` | The screens, drawn by one Svelte island (`App.svelte`) |
 | `src/js/` | Plain ES modules: dates and repeats (`core/`), storage and backup (`data/`), and the rest of the app |
-| `public/` | Copied into the build as is: CSS, fonts, icons, the manifest, and the service worker (`sw.js`) |
+| `public/` | Copied into the build: CSS, fonts, icons, the manifest, and the service worker (`sw.js`), which the build then stamps with the release's hash and file list |
 | `astro.config.mjs` | Build settings and the page's Content Security Policy (CSP) |
 | `wrangler.jsonc` | The Cloudflare Worker `planner` that serves `dist/` at its workers.dev address |
 | `dist/` | The built app (generated, not committed) |
@@ -44,7 +44,7 @@ The browser tests look for Chrome at its usual place on a Mac. Anywhere else, se
 
 ## Fork it
 
-1. Fork, then put your own address in `site` in `astro.config.mjs` and in `routes` in `wrangler.jsonc`. The domain has to be on your Cloudflare account.
+1. Fork. Your app's address will be `https://planner.<your-subdomain>.workers.dev/`: the Worker's `name` in `wrangler.jsonc`, then your Cloudflare account's workers.dev subdomain. Put it in `tools/check-live.mjs` (the default address) and in `VAPID_SUBJECT` in `push/wrangler.jsonc`. The build doesn't need it.
 2. Set up your own push Worker with `push/README.md`, with your address in `ORIGINS` in `push/index.js`. The app ships pointing at the one named in `src/js/features/badge.js`, which only answers this app's addresses.
 3. Connect the repo to Cloudflare Workers Builds with the settings in `RELEASE.md`. A push to `main` then builds and deploys.
 

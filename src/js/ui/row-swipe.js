@@ -2,7 +2,7 @@
 // in the row: they slide in from the left edge and the task slides right, so nothing above or below moves.
 // Touch and pen only; a mouse uses right-click. A row is open when swiped, or slid open by keyboard focus on one
 // of its actions. Any tap while a row is open only closes it (its click is swallowed, so it can't complete a
-// todo), except a tap on that row's own actions, which goes through and closes any other open row; today-view
+// todo), except a tap on that row's own actions, which goes through and closes any other open row; Today.svelte
 // closes that row when one of its buttons is tapped. The open state is the row's .swiped class; render()
 // redraws rows closed. Right-click (or a long-press, where the browser fires contextmenu for it) toggles a row:
 // it opens a closed one and closes an open one.
@@ -52,7 +52,7 @@ export function init({ list }) {
       // A right-click closes open rows and goes through (contextmenu then opens its row, unless it was one of these).
       const own = primary ? open.find((li) => inOwnControls(li, e.target)) : null;
       for (const li of open) {
-        if (li === own) continue; // closed by today-view on its click (the button must not slide away under the finger)
+        if (li === own) continue; // closed by Today.svelte on its click (the button must not slide away under the finger)
         li.classList.remove('swiped');
         if (li.contains(document.activeElement)) document.activeElement.blur();
         if (li.contains(e.target)) closedByPress = li;

@@ -68,15 +68,15 @@ Before a move to a name on `samfeldstein.com`:
 
 1. Narrow the zone's redirect rule "To samfeldstein.xyz". It matches every hostname in the zone, so it would send the planner's hostname to the personal site.
 2. Add the custom domain to `wrangler.jsonc` and change the two checks in `tools/check-build.mjs` that hold the app to one address. Keep the workers.dev address working until the phone has moved.
-3. Add the new origin to `ORIGINS` in `push/index.js`, deploy the push Worker, and change the default address in `tools/check-live.mjs`.
+3. Add the new origin to `ORIGINS` in `push/index.js`, put the new address in `VAPID_SUBJECT` in `push/wrangler.jsonc`, deploy the push Worker, and change the default address in `tools/check-live.mjs`.
 
-Those are the only places the address is written, apart from the docs. The page asks search engines not to list it (`<meta name="robots" content="noindex">` in `src/pages/index.astro`); take that out if the app goes public.
+Those are the only places the address is written, apart from the docs. The page asks search engines not to list it (`<meta name="robots" content="noindex">` in `src/pages/index.astro`). If the app goes public, take that out along with the check for it in `tools/check-build.mjs`, which fails the build without it.
 
 ## Rules
 
 - **The old app is frozen.** Never edit or rebuild `docs/`. GitHub Pages republishes it on every push to `main`, and `tests/old-app.test.js` fails if a file in it changes.
 - **Keep the repo public and named `planner`** while the old app is in use. Its address depends on the name.
 - **Account hygiene:** every GitHub Pages site on the account shares the old app's origin (`<user>.github.io`), so they share its storage. Keep no other untrusted or experimental Pages sites there while the old app is in use.
-- **The build fails on purpose** if `dist/` holds anything outside the allowlist in `tools/stamp.mjs`. That includes a `_headers` file.
+- **The build fails on purpose** if `dist/` holds anything outside the allowlist in `tools/stamp.mjs`. That includes a `_headers` file and any file whose name starts with a dot, since Cloudflare would publish it. The one exception is the Finder's `.DS_Store`, which the build deletes from `dist/`.
 - **iOS launch images:** the app has none. If they are added later, it may have to be removed from the Home Screen and added again to show them. Removing it deletes its data, so export a backup first.
 - **Personal data stays out:** `.gitignore` lists the old-app export and import files. Keep any new personal file listed there.

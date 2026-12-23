@@ -326,7 +326,7 @@ async function run() {
   }
 
   // On an open row, a tap on an action gets through and closes the row. (The probe stops the click at the
-  // button, so nothing moves to tomorrow; today-view's handler is skipped, so close it here.)
+  // button, so nothing moves to tomorrow; Today.svelte's handler is skipped, so close it here.)
   await open('b');
   {
     let reached = false;

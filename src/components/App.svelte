@@ -11,7 +11,8 @@
     Don't call flushSync from the script or from onMount; call it from events (a tap, store.on, clock.on).
   - clock.start() has already run, so on a return to the app the clock's day change comes before a listener added here.
   - Records from the store stay plain objects: hold them in $state.raw or a plain variable, never deep $state.
-  - Components and features don't import each other. They talk through the store, the clock, and these document events:
+  - Components and features talk through the store, the clock, and these document events, not by importing each
+    other. The one import is Options drawing GroupsBlock inside itself.
       planner:new       detail { title, focus }   opens the sheet for a new todo (TodoSheet listens)
       planner:edit      detail { id }             opens the sheet for that todo (Today sends, TodoSheet listens)
       planner:upcoming  detail { shown }          Show Upcoming was switched (Options sends, having saved it; Today

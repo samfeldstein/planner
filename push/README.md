@@ -10,7 +10,7 @@ Run these from the `push/` folder. Run `npm install` at the top of the repo firs
 
 1. Log in: `npx wrangler login`.
 2. Make the KV namespace: `npx wrangler kv namespace create SUBS --update-config`. The flag writes the new `id` into `wrangler.jsonc` for you (replacing `REPLACE-WITH-NAMESPACE-ID`); without it, copy the `id` it prints in by hand.
-3. `VAPID_SUBJECT` in `wrangler.jsonc` is the app's own URL (Apple accepts a URL or a `mailto:`), so no email address is needed.
+3. `VAPID_SUBJECT` in `wrangler.jsonc` is the app's own URL (Apple accepts a URL or a `mailto:`), so no email address is needed. It is only a contact address for the push service: changing it leaves phones subscribed.
 4. Deploy: `npx wrangler deploy`. It prints the URL, like `https://planner-push.<your-subdomain>.workers.dev`, and registers the hourly cron. Until the secrets and `VAPID_PUBLIC` are set, the Worker sends nothing and logs why.
 5. Make the keys and store the private one without showing it (`put` accepts piped input):
    `node make-keys.mjs | npx wrangler secret put VAPID_PRIVATE`

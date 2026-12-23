@@ -214,7 +214,7 @@ button { cursor: pointer; }
 /* A row is one grid cell for the task and its actions strip (Tomorrow, Skip, Edit). The strip waits just off
    the left edge (clipped) and slides in as the task slides right: a swipe (ui/row-swipe.js), or keyboard focus
    on one of its buttons. Nothing changes height, so the rows above and below never move. --n is the row's
-   number of actions, set by today-view. */
+   number of actions, set by Today.svelte. */
 .row {
   --open-w: calc(var(--n, 3) * 80px + env(safe-area-inset-left));
   position: relative;

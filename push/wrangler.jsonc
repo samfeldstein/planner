@@ -1,4 +1,5 @@
-// The planner push Worker. Not part of the Pages build (the build only reads src/).
+// The planner push Worker, deployed by hand from this folder (README.md). Not part of the app's build: the app's own
+// Worker is ../wrangler.jsonc.
 // Secrets, set with `wrangler secret put` (see README.md): VAPID_PRIVATE, TEST_TOKEN.
 {
 	"name": "planner-push",
@@ -29,7 +30,7 @@
 	],
 	"vars": {
 		// Contact for the push service: a URL or mailto: (Apple accepts either). The app's own address keeps email out of it.
-		"VAPID_SUBJECT": "https://samfeldstein.github.io/planner/",
+		"VAPID_SUBJECT": "https://planner.samfeldstein.workers.dev/",
 		// The public key `make-keys.mjs` prints; the same value goes in src/js/features/badge.js.
 		"VAPID_PUBLIC": "BOsBIC0ZdInIfH-DPkm9Akx-ZI4J044roPI6yukcZi6BPbLnb7sih3K4pc15Q9wFRAQOm6GWEYnjZ8DOeXv3xWw"
 	}
