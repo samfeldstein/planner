@@ -16,13 +16,17 @@ If step 5 fails right after a deploy, wait a minute and run it again: Cloudflare
 
 The installed app checks for a new version when it is opened and each time it comes back into view. It downloads the whole release beside the one that is running and checks every file. If any file is missing or wrong it keeps the version it has and tries again at the next check.
 
-The new version starts the next time the app is launched fresh: after it has been swiped away in the app switcher, or after iOS has put it out of memory. The running app never switches versions and never reloads itself, so nothing changes while someone is typing. How long iOS keeps the app alive isn't known; it can be days.
+The new version starts the next time the app is launched fresh: after it has been swiped away in the app switcher, or after iOS has put it out of memory. No update switches or reloads the running app, so nothing changes while someone is typing. How long iOS keeps the app alive isn't known; it can be days.
 
-To get a release onto the phone at once: open the app and give it a few seconds to download, swipe it away, and open it again. Options shows the version.
+To get a release onto the phone at once: open the app and give it a few seconds to download, swipe it away, and open it again. Options shows the version, which changes whenever the app's files do.
 
-A release that can't start shows "Planner couldn't start. Close it and open it again." It still checks for a newer release, so once a fix is deployed, opening the app, closing it and opening it again gets the fix.
+A release whose app can't start shows "Planner couldn't start. Close it and open it again." It still checks for a newer release, so once a fix is deployed: open the app, give it a few seconds to download, close it and open it again. A release broken badly enough to show a blank page can't check by itself; the browser checks when the app is launched, so the fix takes one more close and open (seen in Chrome, not on a phone).
 
 Each release leaves its files on the phone, about 170 KB. Nothing deletes old ones yet (issue 19).
+
+**Not checked on an iPhone yet:** that a release which has downloaded and is waiting is still there after iOS ends the app, and starts at the next launch. The tests show it in Chrome, where a page being closed stands for the app being closed. If the version in Options never changes after a release, however often the app is closed and opened, that step is failing on iOS. The way out needs nothing done on the phone: release a `public/sw.js` that calls `self.skipWaiting()` first thing in its `install` handler, which starts a new release as soon as it has downloaded, under the open app. That hasn't been tried, and `tests/sw-install.test.js` fails on it by design, so that test changes with it.
+
+One reload is left in the app, and it isn't an update: with the app open in two windows on a computer, a window reloads when the other one starts a release that has a newer database. An installed iPhone app has one window.
 
 ## Build settings
 

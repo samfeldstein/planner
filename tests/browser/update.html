@@ -6,10 +6,11 @@
 <script type="module">
 // An update never loses data, and never changes the app while it is in use: a new release downloads beside the running
 // one and waits, the page never reloads or switches, and the release starts the next time the app is launched fresh.
-// The app opens offline at every step.
-// The app runs in a frame. Removing the frame is the app being closed for good (swiped away, or put out of memory by
-// iOS), and a new frame is a fresh launch. The runner's test builds are the releases: the real build and B take turns
-// being the newer one.
+// After each release that starts, and after one that fails, the app is opened with the server gone.
+// The app runs in a frame. Removing the frame stands for the app being closed for good, and a new frame for a fresh
+// launch. It is only the page going away: the browser and its worker store stay up, so this shows nothing about what
+// survives iOS ending the whole app (RELEASE.md says what isn't checked on a phone). The runner's test builds are the
+// releases: the real build and B take turns being the newer one.
 // This page is in the worker's scope too, so it sees the same registration, caches and storage as the frame, but no
 // worker ever controls it (none claims a page), so it never keeps an old release alive.
 // Each step stops the test when a wait runs out, since the later steps build on it.
@@ -38,12 +39,12 @@ const samePage = () => win().__page === page && !page.left;
 
 // A fresh launch. It must open the release named, with the app drawn, and from then on that page must never leave: any
 // navigation of the frame is a failure, and so is any message to a worker.
-async function launch(hash, what, { todos = true } = {}) {
+async function launch(hash, what) {
   frame = document.createElement('iframe');
   frame.style.cssText = 'width:400px;height:700px';
   frame.src = '/';
   document.getElementById('phone').append(frame);
-  await until(() => version() && (todos ? el('app') : true), `the app to open on ${what}`);
+  await until(() => version() && el('app'), `the app to open on ${what}`);
   check(version() === hash, `${what}: it opened ${version()}, not ${hash}`);
   const mine = { left: false, posted: 0 };
   page = mine;
@@ -54,7 +55,7 @@ async function launch(hash, what, { todos = true } = {}) {
   w.navigation.addEventListener('navigate', (e) => { mine.left = true; failures.push(`${what}: the page navigated (${e.navigationType}) by itself`); });
   const post = w.ServiceWorker.prototype.postMessage;
   w.ServiceWorker.prototype.postMessage = function (...args) { mine.posted += 1; failures.push(`${what}: the page sent a worker ${JSON.stringify(args[0])}`); return post.apply(this, args); };
-  if (todos && before) await until(() => listed('Water plants') && listed('Call mom'), `the todos to show on ${what}`);
+  if (before) await until(() => listed('Water plants') && listed('Call mom'), `the todos to show on ${what}`);
 }
 // The app is closed for good. Nothing of the page is left, so a waiting release can start.
 async function close() {
@@ -230,9 +231,7 @@ async function run() {
   await serve('real');
   resume();
   await waiting('the rollback');
-  await close();
-  await launch(real.hash, 'the launch after the rollback');
-  await sameData('after the rollback');
+  await opensOffline(real.hash, 'the launch after the rollback');
 
   // 7. Two releases close together. B has downloaded and waits; the app is closed while the one after it (the real
   // build again) is still downloading, so B starts in the middle of that download. Both must end with every file:

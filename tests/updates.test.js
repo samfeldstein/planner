@@ -1,5 +1,5 @@
 // The page's whole part in an update: it registers sw.js and asks the browser to check it, at launch and on each return
-// to view. It never switches releases and never reloads.
+// to view. It never switches releases and never reloads the page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startUpdates } from '../src/js/features/updates.js';

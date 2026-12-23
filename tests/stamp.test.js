@@ -110,6 +110,19 @@ test('any other dotfile fails, like any file outside the allowlist, and nothing 
   }
 });
 
+test('a release that changes only sw.js gets its own hash', (t) => {
+  // Otherwise Options would show the same version before and after it, and the new worker would share the old one's cache.
+  const dir = built(t);
+  const first = stamp(dir, { swTemplate }).version;
+  const changed = `${swTemplate}\n// a fix to the worker alone\n`;
+  const second = stamp(dir, { swTemplate: changed }).version;
+  assert.notEqual(second, first);
+  assert.ok(read(dir, 'index.html').includes(`content="${second}"`));
+  assert.ok(read(dir, 'sw.js').includes(`'${second}'`));
+  assert.equal(stamp(dir, { swTemplate: changed }).version, second);
+  assert.equal(stamp(dir, { swTemplate }).version, first);
+});
+
 test('a second run changes nothing, and on a changed copy it makes a new release', (t) => {
   const dir = built(t);
   const first = stamp(dir, { swTemplate }).version;

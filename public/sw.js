@@ -3,8 +3,8 @@
 // the network.
 // Also shows the daily push: a notification, plus the Home Screen badge from the page's forecast.
 // This stays a classic script (installed phones update it as one), so it imports nothing.
-// tools/stamp.mjs stamps VERSION (a content hash) and ASSETS, so every release changes this file's bytes
-// and installs a fresh cache. Unstamped (dev), ASSETS is empty and this worker does nothing.
+// tools/stamp.mjs stamps VERSION (a hash of the release's files and of this one) and ASSETS, so every release changes
+// this file's bytes and installs a fresh cache. Unstamped (dev), ASSETS is empty and this worker does nothing.
 
 const VERSION = '__VERSION__';
 const ASSETS = [/*__ASSETS__*/]; // [path, SHA-256] pairs; the page is './', because Cloudflare redirects index.html
@@ -33,9 +33,11 @@ self.addEventListener('install', (event) => {
 });
 
 // No activate or message handler, on purpose. This worker never takes over a running page (it never skips its wait and
-// never claims one): the browser starts it the next time the app is launched fresh, so a page only ever runs under the
-// release it came from. And it never deletes another release's cache: a worker activating while a newer one was still installing once
-// emptied the cache that one was filling. An old cache costs about 170 KB.
+// never claims one): the browser starts it the next time the app is launched fresh, so a controlled page only ever runs
+// under the release it came from. (The first session's page has no worker at all, so a release that arrives during it
+// becomes the active one at once, and that page goes on using the network.) And it never deletes another release's
+// cache: a worker activating while a newer one was still installing once emptied the cache that one was filling. An
+// old cache costs about 170 KB.
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

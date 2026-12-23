@@ -6,9 +6,10 @@
 <script type="module">
 // A first install that fails is tried again: when the offline copy can't be downloaded the first time the app opens,
 // the browser throws the registration away, and the app registers again the next time it comes back into view, without
-// being closed first.
+// being closed first. And a newer release that arrives later in that first session starts at once, because the page has
+// no worker; the page must not notice.
 // Test build `bad` is release B with a file that never matches its hash, so its install always fails; B is the same
-// release, working (tools/browser-test.mjs makes and serves both).
+// release, working, and the real build is the newer release (tools/browser-test.mjs makes and serves all three).
 // This page is in the worker's scope too, so it sees the same registration and caches as the frame.
 
 const failures = [];
@@ -78,13 +79,30 @@ async function run() {
   await wait(500);
   check(!left && win() === page, 'the page left when its release was installed');
 
-  // 3. So the next launch opens with no network.
+  // 3. A newer release arrives, still in the first session. No worker controls the page, so the new one has nothing to
+  // wait for and becomes the active worker while the older release's page is open. The page stays as it is.
+  const next = await serve('real');
+  check(next.hash !== good.hash, 'test arrangement: the real build and B are the same release');
+  let found = false;
+  (await registration()).addEventListener('updatefound', () => { found = true; }, { once: true });
+  resume();
+  await until(async () => { const reg = await registration(); return found && !reg.installing && !reg.waiting && reg.active?.state === 'activated'; }, 'the newer release to install and start');
+  const newer = (await (await caches.open(`planner-${next.hash}`)).keys()).map((r) => r.url).sort();
+  check(newer.join() === next.files.join(), `the newer release's cache holds ${newer.length} of its ${next.files.length} files`);
+  await wait(500);
+  check(!left && win() === page, 'the page left when a newer release started');
+  check(version() === good.hash && el('app'), 'the page changed when a newer release started');
+  check(!win().navigator.serviceWorker.controller, 'the newer release took the page over');
+
+  // 4. So the next launch opens with no network, on the newer release.
   frame.remove();
   await control('down=1');
   const again = document.createElement('iframe');
   document.body.append(again);
   again.src = '/';
-  await until(() => again.contentDocument?.querySelector('meta[name="planner-version"]')?.content === good.hash && again.contentDocument.getElementById('app'), 'the app to open offline');
+  await until(() => again.contentDocument?.querySelector('meta[name="planner-version"]')?.content && again.contentDocument.getElementById('app'), 'the app to open offline');
+  const opened = again.contentDocument.querySelector('meta[name="planner-version"]').content;
+  check(opened === next.hash, `the offline launch opened ${opened}, not the newer release ${next.hash}`);
   await control('down=0');
 }
 

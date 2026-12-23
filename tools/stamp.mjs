@@ -40,9 +40,10 @@ export function stamp(dir, { swTemplate }) {
   if (!META.test(page)) throw new Error('index.html has no planner-version meta tag');
   const withVersion = (v) => page.replace(META, (_, before, after) => `${before}${v}${after}`);
 
-  // The page counts as if unstamped, so stamping a folder again gives the same hash.
+  // The page and sw.js count as if unstamped, so stamping a folder again gives the same hash. sw.js counts so that a
+  // release that changes only the worker still shows a new version in Options and fills a cache of its own.
   const cached = files.filter((f) => f !== 'sw.js');
-  const hash = createHash('sha256');
+  const hash = createHash('sha256').update('sw.js\0').update(swTemplate).update('\0');
   for (const f of cached) {
     hash.update(`${f}\0`).update(f === 'index.html' ? withVersion('') : readFileSync(join(dir, f))).update('\0');
   }
