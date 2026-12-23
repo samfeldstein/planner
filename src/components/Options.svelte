@@ -19,20 +19,38 @@
     document.dispatchEvent(new CustomEvent('planner:upcoming', { detail: { shown } }));
   }
 
+  // Check for updates only reports. When a version is ready the button becomes Update now, which closes this screen
+  // first: the updater switches nothing under an open dialog, this one included. An answer that comes after the screen
+  // was closed is dropped, and closing clears the last one.
   const ANSWERS = {
-    updating: 'Updating…',
+    checking: 'Checking…',
+    ready: 'A new version is ready.',
     latest: 'You have the latest version.',
     failed: "Couldn't check. Try again when you're online.",
   };
-  let updateNote = $state('');
+  let dialog;
+  let answer = $state('');
+  let asked = 0;
 
-  async function checkForUpdates() {
-    updateNote = 'Checking…';
-    updateNote = ANSWERS[await updater.checkNow()];
+  async function pressUpdate() {
+    if (answer === 'ready') {
+      dialog.close();
+      updater.apply();
+      return;
+    }
+    const mine = ++asked;
+    answer = 'checking';
+    const got = await updater.checkNow();
+    if (mine === asked) answer = got;
+  }
+
+  function closed() {
+    asked += 1;
+    answer = '';
   }
 </script>
 
-<dialog id="more" class="screen" aria-labelledby="moreTitle">
+<dialog bind:this={dialog} onclose={closed} id="more" class="screen" aria-labelledby="moreTitle">
   <div class="sheet-body">
     <header class="sheet-head">
       <h2 id="moreTitle">Options</h2>
@@ -73,9 +91,9 @@
       <h3 id="appHead">App</h3>
       <p id="versionLine" class="secondary">Version {version}</p>
       <div class="btn-row">
-        <button type="button" id="updateBtn" class="action" hidden={!updater.supported} onclick={checkForUpdates}>Check for updates</button>
+        <button type="button" id="updateBtn" class="action" hidden={!updater.supported} onclick={pressUpdate}>{answer === 'ready' ? 'Update now' : 'Check for updates'}</button>
       </div>
-      <p id="updateNote" class="secondary" role="status">{updateNote}</p>
+      <p id="updateNote" class="secondary" role="status">{ANSWERS[answer] ?? ''}</p>
     </section>
   </div>
 </dialog>

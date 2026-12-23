@@ -10,6 +10,7 @@
 // A page can switch what / answers:
 //   POST /__serve?build=<name>  which release (below); answers { build, version }
 //   POST /__serve?down=1        503 for everything but these controls, until down=0
+//   POST /__serve?slow=<ms>     /sw.js answers that much later, so an update check takes that long, until slow=0
 // The releases: `real` is dist/. The others are changed copies of it, stamped again:
 //   B    one byte added to css/app.css
 //   X    the island's script throws at once
@@ -71,6 +72,7 @@ const result = new Promise((r) => { finish = r; });
 let builds;
 let serving = 'real';
 let down = false;
+let slow = 0;
 
 // Answers a control request, or returns false.
 async function control(req, res, url) {
@@ -88,6 +90,7 @@ async function control(req, res, url) {
   if (build !== null && !Object.hasOwn(builds, build)) { res.writeHead(400).end(`no build ${build}`); return true; }
   if (build !== null) serving = build;
   if (wantDown !== null) down = wantDown === '1';
+  if (url.searchParams.has('slow')) slow = Number(url.searchParams.get('slow')) || 0;
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ build: serving, version: builds[serving].version, down }));
   return true;
 }
@@ -96,6 +99,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (await control(req, res, url)) return;
   if (down) { res.writeHead(503).end(); return; }
+  if (slow && url.pathname === '/sw.js') await new Promise((r) => { setTimeout(r, slow); });
 
   const [prefix, folder] = FOLDERS.find(([p]) => url.pathname.startsWith(p)) ?? ['/', builds[serving].dir];
   if (prefix === '/' && url.pathname === '/index.html') { res.writeHead(307, { location: `/${url.search}` }).end(); return; }

@@ -1,8 +1,10 @@
 // The update flow: registers sw.js, checks for releases, and decides when a new one takes over. An installed iOS app
-// is usually resumed, not relaunched, so it checks on resume too. A release takes over only while the app is hidden
-// with no dialog open, so nothing changes under someone's hands. Once a new worker has the page, the page reloads onto
-// it: at once if no dialog is open, otherwise the next time the app is hidden with none open. The Options button skips
-// both waits.
+// is usually resumed, not relaunched, so it checks on resume too.
+// One rule protects what someone is doing: nothing switches or reloads under an open dialog, and every text field is in
+// one. A waiting release takes over when the app is hidden with no dialog open, or when Update now is tapped in Options,
+// which closes itself first. Once a worker has taken over a page that had one, the page reloads: at once if no dialog is
+// open, otherwise the next time the app is hidden with none open. (The first worker to claim a page that had none is
+// asked which release it is, and the page reloads only if that isn't its own.)
 // No DOM here: app-updater.js makes the one instance with the real browser objects.
 
 const CHECK_EVERY = 10 * 60 * 1000;
@@ -22,16 +24,16 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
   let reg = null; // the registration the browser last answered with
   let lastCheck = -Infinity;
   let controlled = false; // the page has had a worker
-  let stale = false; // a worker took the page over after it loaded, so the page may be running old code
-  let forced = false; // the button was pressed, and is switching to the release that was waiting then
+  let stale = false; // the page must reload: a worker took it over, or the first to claim it is another release
   let reloading = false;
 
-  function settle() {
-    if (dialogOpen() && !forced) return;
+  // asked: Update now was tapped, so the app need not be hidden. Nothing is remembered from one call to the next.
+  function settle(asked = false) {
+    if (dialogOpen()) return;
     if (stale) {
       if (!reloading) reload();
       reloading = true;
-    } else if (reg?.waiting && sw.controller && (doc.visibilityState === 'hidden' || forced)) {
+    } else if (reg?.waiting && sw.controller && (asked || doc.visibilityState === 'hidden')) {
       // Its controllerchange brings the reload. A page with no worker leaves it alone: the browser activates it.
       reg.waiting.postMessage('SKIP_WAITING');
     }
@@ -44,7 +46,6 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
     if (found === reg) return;
     reg = found;
     found.addEventListener('updatefound', async () => {
-      forced = false; // a press forces the release it saw, never a later one
       const worker = found.installing;
       if (worker && await installOver(worker)) settle();
     });
@@ -64,14 +65,16 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
     return !reg.installing || await installOver(reg.installing) ? 'ok' : 'failed';
   }
 
-  // The button. Resolves 'updating', 'latest' or 'failed'. A release already waiting is applied even if the check fails.
+  // The button's check. Resolves 'ready', 'latest' or 'failed', and changes nothing: the answer can come long after the
+  // press, with a sheet open by then. A release already waiting is ready even if the check failed.
   async function checkNow() {
     const result = await check(true);
-    forced = stale || Boolean(reg?.waiting && sw.controller); // not left on, or a later release would take over mid-edit
-    settle();
-    if (forced) return 'updating';
+    if (stale || (reg?.waiting && sw.controller)) return 'ready';
     return result === 'ok' ? 'latest' : 'failed';
   }
+
+  // Update now, tapped after 'ready'. Options closes itself first; under any other open dialog this does nothing.
+  const apply = () => settle(true);
 
   function start() {
     if (!supported) return;
@@ -102,5 +105,5 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
     check(true);
   }
 
-  return { supported, start, check, checkNow };
+  return { supported, start, check, checkNow, apply };
 }

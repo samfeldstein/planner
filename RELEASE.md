@@ -12,7 +12,7 @@ One repo. A merge to `main` is a release: Cloudflare Workers Builds builds it an
 
 If step 5 fails right after a deploy, wait a minute and run it again: Cloudflare can serve files from two releases while a deploy is under way.
 
-The installed app checks for a new version when it is opened or resumed. It downloads the whole release, checks every file, and switches the next time it is hidden with no sheet or Options open. If any file is missing or wrong it keeps the version it has and tries again later. Options, Check for updates switches at once.
+The installed app checks for a new version when it is opened or resumed. It downloads the whole release, checks every file, and switches the next time it is hidden with no sheet or Options open. If any file is missing or wrong it keeps the version it has and tries again later. In Options, Check for updates looks for a new version without switching. When one is ready the button becomes Update now, which closes Options and switches.
 
 ## Build settings
 

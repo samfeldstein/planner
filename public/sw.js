@@ -40,7 +40,7 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// The page asks for the switch once it is safe, and asks a worker that takes it over which release that worker is.
+// The page asks for the switch once it is safe, and asks the first worker to claim it which release that worker is.
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
   if (event.data === 'VERSION') event.ports[0].postMessage(VERSION);

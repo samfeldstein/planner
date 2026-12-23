@@ -5,8 +5,8 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // An update never loses data, and the updater's rules hold in a real browser: a release takes over only while the app
-// is hidden with no dialog open, the app opens offline every time, and Check for updates tells the truth, after a
-// rollback too.
+// is hidden with no dialog open or when Update now is tapped, the app opens offline every time, and Check for updates
+// tells the truth and switches nothing by itself, after a rollback or a slow answer too.
 // The frame starts as a first session (it loaded with no worker, and the worker claimed it), which the old updater got
 // wrong. The runner's test builds are the releases: the real build and B take turns being the newer one.
 // This page is in the worker's scope too, so it sees the same registration, caches and storage as the frame.
@@ -26,6 +26,7 @@ async function until(fn, what, ms = 5000) {
 }
 
 const FAILED = "Couldn't check. Try again when you're online.";
+const READY = 'A new version is ready.';
 const CHECK_EVERY = 10 * 60 * 1000; // features/updates.js
 
 // The frame. Its document changes at each reload, so these always look at the current one.
@@ -186,6 +187,19 @@ async function tapCheck(what) {
   return texts.at(-1);
 }
 
+// Check for updates with a release there to find: it says so and switches nothing; Update now closes Options and
+// switches.
+async function checkThenUpdate(what) {
+  const posted = page.posted;
+  const answer = await tapCheck(what);
+  check(answer === READY, `${what}, Check for updates says "${answer}"`);
+  check(el('updateBtn').textContent === 'Update now', `${what}, the button reads "${el('updateBtn').textContent}"`);
+  await staysPut(`${what}, before Update now`);
+  check(page.posted === posted, `${what}, the check itself told the release to take over`);
+  el('updateBtn').click();
+  check(!el('more').open, `${what}, Update now left Options open`);
+}
+
 async function run() {
   // 1. The first session: the page opens from the network with no worker, and its own release's worker claims it.
   let real = await serve('real');
@@ -287,11 +301,11 @@ async function run() {
   let answer = await tapCheck('offline');
   check(answer === FAILED, `offline, Check for updates says "${answer}"`);
   await down(false);
-  // Back to the real build with the same button, which doesn't wait for Options to close. (`bad` has the same files and
-  // hash as B, so it is only another release from here.)
+  // Back to the real build with the same button, without leaving the app. (`bad` has the same files and hash as B, so
+  // it is only another release from here.)
   await serve('real');
-  el('updateBtn').click();
-  await opened(real.hash, 'the reload onto the real build from Check for updates');
+  await checkThenUpdate('with the real build to find');
+  await opened(real.hash, 'the reload onto the real build from Update now');
   await sameData('after updating with the button');
   await cachedOnly(real, 'the real build');
 
@@ -311,29 +325,52 @@ async function run() {
   await sameData('after a failed update');
   await down(false);
 
-  // 7. A rollback. B is waiting when the server goes back to the real build, so the press finds the page's own release
-  // as the newer one. It still reloads, as it said it would, and leaves nothing armed: the next release waits for the
-  // sheet to close like any other.
+  // 7. A rollback. B is waiting when the server goes back to the real build, so the check finds the page's own release
+  // as the newer one. Update now still reloads, as it said it would.
   await serve('B');
   hide();
   returnLater();
   await waiting('B');
   await serve('real');
   el('moreBtn').click();
-  await until(() => el('more').open, 'Options before the rollback press');
-  el('updateBtn').click();
-  await opened(real.hash, 'the reload after Check for updates found a rollback');
+  await until(() => el('more').open, 'Options before the rollback check');
+  await checkThenUpdate('after a rollback');
+  await opened(real.hash, 'the reload after Update now found a rollback');
   await sameData('after the rollback');
-  el('addBtn').click();
-  await until(sheetOpen, 'the sheet after the rollback');
-  el('todoText').textContent = 'Typed after a rollback';
+
+  // 8. A slow check. Its answer comes after Options was left for the sheet, and does nothing: the release that was
+  // waiting stays waiting, what was typed stays, and Options shows no old answer when it is opened again.
   await serve('B');
   hide();
   returnLater();
-  await waiting('B, after the rollback');
+  await waiting('B, before the slow check');
+  await control('slow=1500');
+  el('moreBtn').click();
+  await until(() => el('more').open, 'Options before the slow check');
+  el('updateBtn').click();
+  await until(() => el('updateNote').textContent === 'Checking…', 'the slow check to start');
+  el('moreDone').click();
+  check(!el('more').open, 'Done left Options open');
+  el('addBtn').click();
+  await until(sheetOpen, 'the sheet during the slow check');
+  el('todoText').textContent = 'Typed during a slow check';
+  await wait(2500); // the check's answer is in by now
+  check(samePage(), 'the slow check\'s answer reloaded the page under the sheet');
+  check(page.posted === 0, 'the slow check\'s answer told the release to take over');
   hide();
-  await staysPut('under the open sheet, after an earlier press');
-  check(sheetOpen() && el('todoText').textContent === 'Typed after a rollback', 'the sheet lost its text to a release after a rollback');
+  await staysPut('on a hide with the sheet open, after a slow check');
+  check(page.posted === 0, 'a hide under the sheet told the release to take over, after a slow check');
+  check(sheetOpen() && el('todoText').textContent === 'Typed during a slow check', 'the sheet lost its text to a slow check');
+  show();
+  await control('slow=0');
+  el('cancelBtn').click();
+  await until(() => !sheetOpen(), 'the sheet to close after the slow check');
+  el('moreBtn').click();
+  await until(() => el('more').open, 'Options after the slow check');
+  check(el('updateNote').textContent === '' && el('updateBtn').textContent === 'Check for updates', `reopened, Options shows "${el('updateNote').textContent}" and "${el('updateBtn').textContent}"`);
+  await checkThenUpdate('with B still waiting');
+  await opened(b.hash, 'the reload onto B from Update now');
+  await sameData('after the slow check and the update');
 }
 
 try {

@@ -1,4 +1,5 @@
-// The updater against fake service worker objects: one case per row of settle()'s table, then the button's answers.
+// The updater against fake service worker objects: when a release takes over and when the page reloads, then the
+// button's check and Update now, then the registration.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUpdater } from '../src/js/features/updates.js';
@@ -50,7 +51,8 @@ async function setup({ controller = { version: 'A' }, register, registrations = 
   const page = { dialog: false, reloads: 0, now: 1e12 };
   const updater = createUpdater({ sw, doc, version: 'A', releaseOf, reload: () => { page.reloads += 1; }, dialogOpen: () => page.dialog, now: () => page.now });
   const go = (state) => { doc.visibilityState = state; doc.dispatchEvent(new Event('visibilitychange')); };
-  // A worker takes the page over, and the page has asked it which release it is.
+  // A worker takes the page over. A tick later the page has settled: it asks the first worker to claim it for its
+  // release, and reloads at any later takeover without asking.
   const takeOver = async (version = 'B') => { sw.controller = { version }; sw.dispatchEvent(new Event('controllerchange')); await tick(); };
   // A newer release is installed and waiting.
   const release = async (on = reg) => { const w = on.find(); on.finish(w); await tick(); return w; };
@@ -116,6 +118,7 @@ test('a page with no worker leaves a waiting release alone, and the button does 
   const worker = await release();
   hide();
   assert.equal(await updater.checkNow(), 'latest');
+  updater.apply();
   assert.deepEqual(worker.posted, []);
   assert.equal(page.reloads, 0);
 });
@@ -185,17 +188,23 @@ test('the reload happens once', async () => {
   assert.equal(page.reloads, 1);
 });
 
-test('the button takes over and reloads at once, with Options open', async () => {
-  const { page, updater, takeOver, release } = await setup();
+// The button: a check that only reports, then Update now, which Options sends after closing itself (apply()).
+
+test('a check with a release waiting says ready and changes nothing', async () => {
+  const { page, updater, hide, release } = await setup();
   const worker = await release();
+  // Whatever is open when the answer comes: Options, or nothing because Options was closed during a slow check.
+  assert.equal(await updater.checkNow(), 'ready');
   page.dialog = true;
-  assert.equal(await updater.checkNow(), 'updating');
-  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
-  await takeOver();
-  assert.equal(page.reloads, 1);
+  assert.equal(await updater.checkNow(), 'ready');
+  assert.deepEqual(worker.posted, []);
+  // Options is left for the sheet before Update now is tapped: the answer armed nothing.
+  hide();
+  assert.deepEqual(worker.posted, []);
+  assert.equal(page.reloads, 0);
 });
 
-test('the button waits for a release it finds to finish installing', async () => {
+test('a check waits for a release it finds to finish installing, then says ready', async () => {
   const { page, reg, updater } = await setup();
   page.dialog = true;
   let worker;
@@ -204,47 +213,113 @@ test('the button waits for a release it finds to finish installing', async () =>
   await tick();
   assert.ok(worker, 'the button did not check');
   reg.finish(worker);
-  assert.equal(await answer, 'updating');
-  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
+  assert.equal(await answer, 'ready');
+  assert.deepEqual(worker.posted, []);
 });
 
-test('the button reloads when a reload is already due', async () => {
+test('a check says ready when a reload is already due, and does not reload', async () => {
   const { page, updater, takeOver } = await setup();
   page.dialog = true;
   await takeOver();
+  assert.equal(await updater.checkNow(), 'ready');
+  page.dialog = false; // Options was closed before the answer came
+  assert.equal(await updater.checkNow(), 'ready');
   assert.equal(page.reloads, 0);
-  assert.equal(await updater.checkNow(), 'updating');
+});
+
+test('Update now tells the waiting release to take over in view, and its takeover reloads', async () => {
+  const { page, updater, takeOver, release } = await setup();
+  const worker = await release();
+  updater.apply();
+  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
+  await takeOver();
   assert.equal(page.reloads, 1);
 });
 
-test('the button reloads when the release that was waiting is the page\'s own, after a rollback', async () => {
+test('Update now reloads when a reload is already due', async () => {
+  const { page, updater, takeOver } = await setup();
+  page.dialog = true;
+  await takeOver();
+  page.dialog = false; // Options closed itself
+  updater.apply();
+  assert.equal(page.reloads, 1);
+});
+
+test('Update now reloads onto the same release after a rollback', async () => {
+  const { page, updater, takeOver, release } = await setup();
+  const worker = await release();
+  assert.equal(await updater.checkNow(), 'ready');
+  updater.apply();
+  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
+  await takeOver('A');
+  assert.equal(page.reloads, 1);
+});
+
+test('Update now does nothing under an open dialog', async () => {
   const { page, updater, takeOver, release } = await setup();
   const worker = await release();
   page.dialog = true;
-  assert.equal(await updater.checkNow(), 'updating');
-  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
-  await takeOver('A');
-  assert.equal(page.reloads, 1, 'the button said Updating and nothing reloaded');
+  updater.apply();
+  assert.deepEqual(worker.posted, []);
+  await takeOver();
+  updater.apply();
+  assert.equal(page.reloads, 0);
 });
 
-test("a press whose takeover never comes doesn't arm a later release to take over under an open dialog", async () => {
-  const { page, updater, release, hide, show } = await setup();
-  const first = await release();
-  page.dialog = true; // Options
-  assert.equal(await updater.checkNow(), 'updating');
-  assert.deepEqual(first.posted, ['SKIP_WAITING']);
-  // No takeover follows. Later, with the sheet open, another release arrives.
-  const second = await release();
-  assert.deepEqual(second.posted, [], 'the later release was told to take over in view');
+test('a sheet opened between Update now and the takeover keeps the page until a hide with none open', async () => {
+  const { page, updater, hide, show, takeOver, release } = await setup();
+  await release();
+  updater.apply();
+  page.dialog = true; // the sheet
+  await takeOver();
   hide();
-  assert.deepEqual(second.posted, [], 'the later release was told to take over under an open dialog');
+  assert.equal(page.reloads, 0);
+  show();
+  page.dialog = false;
+  hide();
+  assert.equal(page.reloads, 1);
+});
+
+test('Update now arms nothing when the takeover never comes', async () => {
+  const { page, updater, hide, show, release } = await setup();
+  const first = await release();
+  updater.apply();
+  assert.deepEqual(first.posted, ['SKIP_WAITING']);
+  page.dialog = true; // the sheet, with something typed in it
+  hide();
+  assert.deepEqual(first.posted, ['SKIP_WAITING'], 'the same release was told again under an open dialog');
+  show();
+  const second = await release();
+  hide();
+  assert.deepEqual(second.posted, [], 'a later release was told to take over under an open dialog');
   show();
   page.dialog = false;
   hide();
   assert.deepEqual(second.posted, ['SKIP_WAITING']);
 });
 
-test("a press that finds nothing doesn't arm a later release to take over under an open dialog", async () => {
+test('Update now twice posts twice and reloads once', async () => {
+  const { page, updater, takeOver, release } = await setup();
+  const worker = await release();
+  updater.apply();
+  updater.apply();
+  assert.deepEqual(worker.posted, ['SKIP_WAITING', 'SKIP_WAITING']);
+  await takeOver();
+  updater.apply();
+  assert.equal(page.reloads, 1);
+});
+
+test('Update now with nothing waiting, or on a page with no worker, does nothing', async () => {
+  const plain = await setup();
+  plain.updater.apply();
+  assert.equal(plain.page.reloads, 0);
+  const first = await setup({ controller: null });
+  const worker = await first.release();
+  first.updater.apply();
+  assert.deepEqual(worker.posted, []);
+});
+
+test("a check that finds nothing doesn't arm a later release to take over under an open dialog", async () => {
   const { page, updater, release, hide } = await setup();
   assert.equal(await updater.checkNow(), 'latest');
   page.dialog = true; // the sheet, with something typed in it
@@ -324,7 +399,7 @@ test('checking again, even twice at once, watches a registration once', async ()
   assert.deepEqual((await release()).posted, ['SKIP_WAITING']);
 });
 
-test('a release already waiting is applied by the button when the check fails', async () => {
+test('a release already waiting is still ready when the check fails', async () => {
   for (const broken of ['register', 'update']) {
     let online = true;
     const reg = new FakeRegistration();
@@ -333,8 +408,8 @@ test('a release already waiting is applied by the button when the check fails', 
     online = false;
     if (broken === 'update') reg.onUpdate = async () => { throw new TypeError('offline'); };
     page.dialog = true;
-    assert.equal(await updater.checkNow(), 'updating', broken);
-    assert.deepEqual(worker.posted, ['SKIP_WAITING'], broken);
+    assert.equal(await updater.checkNow(), 'ready', broken);
+    assert.deepEqual(worker.posted, [], broken);
   }
 });
 
