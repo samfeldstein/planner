@@ -124,6 +124,8 @@ button { cursor: pointer; }
   flex-direction: column;
   padding: calc(env(safe-area-inset-top) + 24px) 0
            calc(env(safe-area-inset-bottom) + 80px); /* clears the + button */
+  /* A row scrolled to for keyboard focus stops above the + button and the notice line, not under them. */
+  scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 80px);
 }
 #app > * { flex-shrink: 0; }
 #app[hidden] { display: none; }
@@ -337,7 +339,7 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 .notice.shown { opacity: 1; pointer-events: auto; }
-.notice p { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
+.notice p { flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
 .notice .text-btn { flex: none; }
 
 /* Round + button, bottom right: opens the sheet for a new todo. */

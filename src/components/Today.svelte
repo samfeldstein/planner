@@ -215,20 +215,17 @@
     }
 
     // Undo puts the deleted todo back. The button stays while that saves, so focus has somewhere to be and the
-    // store's own render (which finds focus outside the list) moves nothing.
-    let undoing = false;
+    // store's own render (which finds focus outside the list) moves nothing. A second tap meanwhile saves the same
+    // record again, which changes nothing.
     document.getElementById('notice').addEventListener('click', async (e) => {
       const n = notice;
-      if (!e.target.closest('#noticeUndo') || !n?.deleted || undoing) return;
-      undoing = true;
+      if (!e.target.closest('#noticeUndo') || !n?.deleted) return;
       try {
         await store.restoreTodo(n.deleted);
       } catch (err) {
         console.error(err);
         showNotice({ ...n, text: "Couldn't undo." });
         return;
-      } finally {
-        undoing = false;
       }
       // From the keyboard, on to the todo that came back (scrolling to it), or as near as focus can get: its row may
       // be inside a closed Upcoming.
@@ -240,8 +237,9 @@
     });
 
     function leave() {
-      // The notice line empties when the app is left; a delete stands. First of all here: focus on Undo moves to the
-      // list, and the lines below then see to it like any other focus in the list.
+      // The notice line empties when the app is left; a delete stands. (A delete still saving as the app is left
+      // gives its notice on the way back; it is true, and its Undo works.) First of all here: focus on Undo moves to
+      // the list, and the lines below then see to it like any other focus in the list.
       if (undoBtn() && document.activeElement === undoBtn()) refocus(0, { preventScroll: true });
       clearNotice();
       if (putAway(finished, away)) saveFinished(); // now: the page may not get another chance

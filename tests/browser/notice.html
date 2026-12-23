@@ -8,7 +8,8 @@
 // After a delete in the edit sheet it reads "Deleted <title>." with an Undo button that puts the todo back. With
 // Upcoming switched off, a todo saved for a later day gets "Saved for <day>.". The newest notice replaces the one
 // showing; a notice ends by itself (8 s with Undo, 5 s without, never while Undo has focus), when the app is left, and
-// when a backup is imported. The text only changes once the sheet has closed.
+// when a backup is imported. A notice showing goes at once when a newer one is on its way; the new words only appear
+// a moment after the sheet has closed.
 //
 // The page holds back the app's 5000 and 8000 ms timers and fires them itself, so nothing here waits for one.
 import { addDays, todayLocal } from '../../src/js/core/date.js';
@@ -139,7 +140,12 @@ async function run() {
   new win.MutationObserver(() => { if (text()) textWhileOpen.push(sheet.open); })
     .observe($('noticeText'), { childList: true, characterData: true, subtree: true });
   const before = await saved('milk');
-  if (!await del('milk')) return;
+  if (!await del('milk', 0)) return;
+  // Not yet: the sheet's close and the focus move that follows it come first.
+  check(text() === '', `the notice text was already "${text()}" as the sheet closed`);
+  await wait(80);
+  check(text() === '', `the notice text was already "${text()}" 80 ms after the sheet closed`);
+  await until(() => text(), 'the notice after a delete');
   check(!await saved('milk'), 'Delete left the todo in the database');
   check(text() === deletedText('Buy milk'), `after a delete the notice line reads "${text()}", not "${deletedText('Buy milk')}"`);
   if (!undoBtn()) { failures.push('after a delete there is no Undo button'); return; }
@@ -180,7 +186,10 @@ async function run() {
   // 5. A second delete replaces the first notice; its Undo puts back the second todo only.
   if (!await del('a')) return;
   const timerA = live()[0];
-  if (!await del('b')) return;
+  if (!await del('b', 0)) return;
+  // The first notice is gone as soon as the second delete is known, so its Undo can't be tapped in the wait.
+  check(text() === '' && !undoBtn(), `as the sheet closed on a second delete the notice line still read "${text()}"${undoBtn() ? ' with Undo' : ''}`);
+  await until(() => text(), 'the notice after the second delete');
   check(text() === deletedText('Bravo'), `after two deletes the notice line reads "${text()}"`);
   check(timerA?.state === 'cleared' && liveSummary() === '8000', `after two deletes the first timer is ${timerA?.state} and the live ones are ${liveSummary()}`);
   undoBtn()?.click();
@@ -203,6 +212,14 @@ async function run() {
   await wait(100);
   const restored = row(lastId) && box(row(lastId));
   check(restored && restored.top >= box(app).top && restored.bottom <= box(app).bottom && app.scrollTop > 0, `the restored row is at ${restored?.top} to ${restored?.bottom} in a box ${box(app).top} to ${box(app).bottom}, scrolled ${app.scrollTop}`);
+  // A row sitting in the bottom of the box, where the notice line and the + button are, is scrolled clear of them
+  // when it takes keyboard focus.
+  const under = doc.querySelectorAll('#list .today .row:not(.done)')[3];
+  app.scrollTop += box(under).top - (box(app).bottom - 60);
+  check(box(under).bottom <= box(app).bottom && box(under).top > box(app).bottom - 80, `test arrangement: the row is at ${box(under).top} to ${box(under).bottom}, not in the bottom 80px of a box ending at ${box(app).bottom}`);
+  under.querySelector('.task').focus();
+  await wait(100);
+  check(box(under).bottom <= box(app).bottom - 79, `a focused row ends at ${box(under).bottom}, under the + button's row (the box ends at ${box(app).bottom})`);
   frame.style.height = '700px';
   await wait(100);
 
