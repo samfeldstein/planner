@@ -9,6 +9,11 @@
   Below the list, a collapsed Upcoming list shows later todos by day; tapping one opens the edit sheet. Options, List,
   Show Upcoming (on unless turned off, per device) leaves it out.
 
+  The notice line (#notice), a bar across the bottom of the screen: after a delete in the edit sheet it reads
+  "Deleted Buy milk." with an Undo button; with Upcoming off, a todo saved for a later day gets "Saved for Friday.",
+  since it shows nowhere else. One notice at a time, the newest. It ends by itself, when the app is left, and when a
+  backup is imported. Swiping Tomorrow or Skip gives none: the swipe is its own answer.
+
   Every render replaces every row ({#key drawn}): row-swipe.js writes on the rows, and a new row is always closed.
   js/ui/list-focus.js puts focus back afterwards.
 -->
@@ -19,7 +24,7 @@
   import { FINISHED_KEY, dropFinished, parseFinished, putAway, reconcile, reconcileAll, serializeFinished, splitFinished } from '../js/core/finished.js';
   import { buildToday, listTodos } from '../js/core/today.js';
   import { buildUpcoming } from '../js/core/upcoming.js';
-  import { dateParts, longDate, recurSummary, shortDate } from '../js/ui/format.js';
+  import { dateParts, deletedText, longDate, recurSummary, savedFor, shortDate } from '../js/ui/format.js';
   import { createListFocus } from '../js/ui/list-focus.js';
   import * as rowSwipe from '../js/ui/row-swipe.js';
 
@@ -147,6 +152,15 @@
   let view = $state.raw(buildView(clock.today()));
   let drawn = $state(0); // counts renders; a new number makes new rows
 
+  // What the notice line shows: { text, deleted }, or null for nothing. `deleted` is the deleted todo's record when
+  // the notice offers Undo. Always a new object, so the same words twice are written, and announced, twice.
+  let notice = $state.raw(null);
+  const UNDO_MS = 8000; // Sam: "for a few seconds"; long enough to reach Undo
+  const SAVED_MS = 5000;
+  // The edit sheet is still open when the store says what happened, and the page behind a modal is inert: a screen
+  // reader announces a change made there, or during the focus move as the sheet closes, unreliably or not at all.
+  const AFTER_SHEET_MS = 150;
+
   onMount(() => {
     const list = document.getElementById('list');
     const focus = createListFocus({ list, addBtn: document.getElementById('addBtn') });
@@ -177,7 +191,59 @@
       }
     }
 
+    // One timer for the notice line: first the short wait for the sheet to close, then the notice's time on screen.
+    let noticeTimer;
+    const undoBtn = () => document.getElementById('noticeUndo');
+    function clearNotice() {
+      clearTimeout(noticeTimer);
+      notice = null;
+    }
+    function showNotice(n) {
+      clearTimeout(noticeTimer);
+      notice = n;
+      noticeTimer = setTimeout(endNotice, n.deleted ? UNDO_MS : SAVED_MS);
+    }
+    // Not while Undo has keyboard focus: the button would vanish under the user.
+    function endNotice() {
+      if (undoBtn() && document.activeElement === undoBtn()) noticeTimer = setTimeout(endNotice, UNDO_MS);
+      else notice = null;
+    }
+    // The newest notice wins. The one showing goes at once, so a stale Undo can't be tapped during the wait.
+    function announce(n) {
+      clearNotice();
+      noticeTimer = setTimeout(() => showNotice(n), AFTER_SHEET_MS);
+    }
+
+    // Undo puts the deleted todo back. The button stays while that saves, so focus has somewhere to be and the
+    // store's own render (which finds focus outside the list) moves nothing.
+    let undoing = false;
+    document.getElementById('notice').addEventListener('click', async (e) => {
+      const n = notice;
+      if (!e.target.closest('#noticeUndo') || !n?.deleted || undoing) return;
+      undoing = true;
+      try {
+        await store.restoreTodo(n.deleted);
+      } catch (err) {
+        console.error(err);
+        showNotice({ ...n, text: "Couldn't undo." });
+        return;
+      } finally {
+        undoing = false;
+      }
+      // From the keyboard, on to the todo that came back (scrolling to it), or as near as focus can get: its row may
+      // be inside a closed Upcoming.
+      if (undoBtn() && document.activeElement === undoBtn()) {
+        const back = list.querySelector(`.row:not(.done)[data-id="${CSS.escape(n.deleted.id)}"] .task`);
+        if (!tryFocus(back) && !tryFocus(list.querySelector('.upcoming summary'))) refocus(0);
+      }
+      if (notice === n) clearNotice();
+    });
+
     function leave() {
+      // The notice line empties when the app is left; a delete stands. First of all here: focus on Undo moves to the
+      // list, and the lines below then see to it like any other focus in the list.
+      if (undoBtn() && document.activeElement === undoBtn()) refocus(0, { preventScroll: true });
+      clearNotice();
       if (putAway(finished, away)) saveFinished(); // now: the page may not get another chance
       focus.leaveStruckRow();
       render('leave');
@@ -297,7 +363,16 @@
     store.on((e) => {
       // An import replaces every todo, so today's check-offs go with the old ones: a struck row left behind could put
       // back a todo the backup doesn't have, and one the backup has would be drawn as done.
-      if (e.type === 'import') { finished.clear(); away.clear(); saveFinished(); }
+      // The notice goes too: its Undo would put an old todo into the imported data.
+      if (e.type === 'import') { finished.clear(); away.clear(); saveFinished(); clearNotice(); }
+      if (e.type === 'delete' && e.todo) announce({ text: deletedText(e.todo.title), deleted: e.todo });
+      // Only the edit sheet adds and edits. With Upcoming off, a todo saved for a later day shows nowhere.
+      if ((e.type === 'add' || e.type === 'edit') && !upcomingShown) {
+        const today = clock.today();
+        const saved = store.todo(e.ids[0]);
+        const due = saved && effectiveDue(saved, today);
+        if (due > today) announce({ text: `Saved for ${savedFor(due, today)}.` });
+      }
       if (e.type !== 'backup') render();
     });
     // A day change is never the user's doing, so its render doesn't scroll. On a return across midnight it runs
@@ -372,6 +447,13 @@
     {/if}
   {/key}
 </main>
+
+<!-- The status region is always in the page and never hidden, or a screen reader may not announce what is put in it;
+     only its words change. Undo sits outside it: a live region is read as plain text. -->
+<div id="notice" class="notice" class:shown={notice}>
+  <p id="noticeText" role="status">{#key notice}{notice?.text ?? ''}{/key}</p>
+  {#if notice?.deleted}<button type="button" id="noticeUndo" class="text-btn" aria-label="Undo delete: {notice.deleted.title}">Undo</button>{/if}
+</div>
 
 <button type="button" id="addBtn" class="add-btn" aria-label="Add todo">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

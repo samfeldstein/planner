@@ -37,6 +37,7 @@ Ruled, flat, square corners, no shadows (except the round + button), airy, restr
 - **Done:** 1.5px strike-through.
 - **Group label:** Kalam, 1.05rem, letter-spaced, no underline, a step below the Upcoming heading. Upcoming's day labels match.
 - **Add / Options:** a round accent + button bottom right opens the sheet for a new todo (there's no inline add field, removed 2026-11-24); an ink three-dot button top-right of the header opens Options, a full-screen sheet like Edit, whose title is 2rem, in the order Groups, List (Show Upcoming), Badge, Backup, App.
+- **Notice line:** a ruled bar across the bottom of the screen, level with the + button and as tall as the space the list keeps clear for it; empty and unseen the rest of the time. After a delete: "Deleted Buy milk." with an Undo (the accent text button) for 8 seconds; the todo is deleted at once and Undo puts it back (Sam, 2026-12-23, issue 12, over a confirm box). With Upcoming off, a todo saved for a later day: "Saved for tomorrow.", "Saved for Friday." or "Saved for Mon, Jan 5." for 5 seconds (Sam, 2026-12-22, issue 7). One notice at a time, the newest. It goes when the app is left or a backup is imported, and stays while Undo has keyboard focus. Swiping Tomorrow or Skip gives no notice. No motion.
 - **Sheets:** square, margin rule continues; text input is an underline; chips show a checkbox square. In the edit sheet, the keyboard's check mark (Return) in a name field only puts the keyboard away; Save or Done saves (Sam, 2026-12-23, issue 3).
 
 ## Motion

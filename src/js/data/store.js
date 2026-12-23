@@ -181,7 +181,8 @@ export function createStore({
       const before = need(todos, id, 'todo');
       await adapter.commit([del('todos', id)]);
       todos.delete(id);
-      emit({ type: 'delete', ids: [id] });
+      // `todo` is the record as it was, so a listener can offer to put it back (restoreTodo): Today's notice line does.
+      emit({ type: 'delete', ids: [id], todo: before });
       return { id, undo: () => queuedRestore(before) };
     }),
 
