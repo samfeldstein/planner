@@ -175,6 +175,7 @@ async function run() {
     todo('daily4', 'A fourth missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
     todo('daily5', 'A fifth missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
     todo('back', 'Tomorrow and back', today, { recur: monthly }),
+    todo('cleared', 'Date cleared', today, { recur: monthly }),
     todo('moved', 'Put off', today),
     todo('twice', 'Two nights', next, { recur: monthly }),
     todo('grouped', 'Into a new group', today, { recur: monthly }),
@@ -264,6 +265,7 @@ async function run() {
     ['Renamed, This weekend, back after it', { id: 'weekend', start: monday, steps: [6], shows: addDays(today, monday + 5), due: addDays(today, monday + 5), recur: monthly }],
     ['Renamed, two nights', { id: 'twice', steps: [1, 1], shows: next, due: next, recur: monthly }],
     ['Renamed, Tomorrow and back to Today', { id: 'back', tap: () => { pick('due', 'tomorrow'); pick('due', 'today'); }, shows: today, due: today, recur: monthly }],
+    ['Renamed, a picked date cleared', { id: 'cleared', tap: () => { pickDate(picked); pickDate(''); }, shows: today, due: today, recur: monthly }],
     ['Renamed, midnight during the save', { id: 'grouped', tap: newGroup, midSave: true, due: today, recur: monthly }],
     ['A once-only todo made weekly', { id: 'once', tap: weekly, before: days(weekday(today)), after: days(weekday(today)), shows: today, due: today }],
     // A missed daily is due today, whatever day that is, and its stored date is left alone until something changes it.

@@ -96,14 +96,15 @@
 
   // The Today, Tomorrow and This weekend chips read the clock, so in a sheet left open over midnight they mean new
   // dates. For a new todo, or a date changed in the sheet, that's what they're for. A todo whose date is unchanged
-  // keeps it (a missed daily's is always today): the sheet shows that date again as the new day has it. The Date chip is
-  // a fixed date and stays. Either way the weekday the sheet ticked itself follows, so the sheet shows what Save will
-  // store. (Unchanged goes by the date, so Tomorrow and back to Today is unchanged, and so is a changed date that a
-  // midnight brings round to the todo's own.)
+  // keeps it (a missed daily's is always today): the sheet shows that date again as the new day has it. A date on the
+  // Date chip is fixed and stays. Either way the weekday the sheet ticked itself follows, so the sheet shows what Save
+  // will store. (Unchanged goes by the date, so Tomorrow and back to Today is unchanged, and so is a changed date that
+  // a midnight brings round to the todo's own.)
   function onDayChange(today) {
     const stored = editing?.id && store.todo(editing.id);
     if (stored) {
-      const unchanged = radio('due') !== 'date' && dueValue(chipsDay) === editing.due;
+      const fixed = radio('due') === 'date' && fields.dateInput.value; // the Date chip with no date in it means today
+      const unchanged = !fixed && dueValue(chipsDay) === editing.due;
       editing.due = effectiveDue(stored, today); // in place: a save waiting on a new group holds the same object
       if (unchanged) showDue(editing.due);
     }
