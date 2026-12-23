@@ -38,7 +38,8 @@ export function nextAfter(rule, d) {
   }
 }
 
-// What the UI and sorting read. Never written back.
+// What the UI and sorting read. Never written back just for being read; the edit sheet opens on it, so a save that
+// changes the date or the repeat saves from it.
 export const effectiveDue = (todo, today) =>
   todo.recur?.freq === 'daily' && todo.due < today ? today : todo.due;
 

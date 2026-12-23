@@ -68,7 +68,9 @@
 
   function refreshRepeat() {
     repeat = radio('repeat');
-    if (repeat !== 'weekly' || daysTouched) return;
+    if (repeat !== 'weekly') return;
+    // The user's days, or the todo's own, stand. With none ticked the date's weekday is ticked either way.
+    if (daysTouched && weekdayBoxes().some((b) => b.checked)) return;
     const day = weekday(dueValue());
     for (const b of weekdayBoxes()) b.checked = Number(b.value) === day;
   }
@@ -205,8 +207,12 @@
   }
 
   function onFormChange(e) {
-    // With the last box unticked none is the user's, so the sheet ticks the date's weekday again.
-    if (e.target.name === 'weekday') daysTouched = weekdayBoxes().some((b) => b.checked);
+    if (e.target.name === 'weekday') {
+      // A ticked box is the user's. With the last one unticked none is, and the sheet ticks the date's weekday itself
+      // again; but when that is the very box just unticked the tap changes nothing, so whose it was stays as it was.
+      const any = weekdayBoxes().some((b) => b.checked);
+      if (any || Number(e.target.value) !== weekday(dueValue())) daysTouched = any;
+    }
     if (e.target.name === 'due' || e.target.name === 'repeat' || e.target.name === 'weekday') refreshRepeat();
   }
 

@@ -5,7 +5,7 @@
   through until the app is left, and tapping it again undoes it. Swipe it right (or right-click, or tab to them) to show
   Tomorrow, Skip (recurring only), and Edit in the row; the swipe lives in js/ui/row-swipe.js.
   Leaving the app (hidden or pagehide), or launching it, puts the todos checked off so far away: they leave the list for
-  good, though the header still counts them as done today.
+  good, though the header still counts them as done today. Importing a backup forgets the day's check-offs altogether.
   Below the list, a collapsed Upcoming list shows later todos by day; tapping one opens the edit sheet. Options, List,
   Show Upcoming (on unless turned off, per device) leaves it out.
 

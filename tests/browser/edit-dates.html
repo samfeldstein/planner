@@ -5,8 +5,9 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // The edit sheet's dates and repeat days (issue 16).
-// A. Weekly ticks the due date's weekday for you, and that tick follows the date until a weekday box is touched. Days
-//    the user ticked, and an existing todo's own days, never move.
+// A. Weekly ticks the due date's weekday for you, and that tick follows the date (picked or from a chip) for as long
+//    as the ticked weekdays aren't the user's or the todo's own. Those never move, not even after a tap that unticks
+//    the only one, which the sheet ticks again at once. With every box unticked the sheet's own tick is back.
 // B. A missed daily todo opens with the date the list shows (today), not its old stored date, and a save still sends
 //    only what changed.
 import { createIdbAdapter } from '../../src/js/data/db.js';
@@ -36,6 +37,7 @@ async function run() {
   const seed = (id, title, due, recur) => ({ store: 'todos', type: 'put', value: { id, title, due, part: 'morning', groupId: null, priority: 0, recur, lastDone: null, createdAt: stamp, updatedAt: stamp } });
   await adapter.commit([
     seed('weekly', 'Existing weekly', day(3), { freq: 'weekly', weekdays: [weekday(day(3))] }),
+    seed('own', 'Weekly on its own day', day(2), { freq: 'weekly', weekdays: [weekday(day(2))] }),
     seed('missed', 'Missed daily', day(-4), { freq: 'daily' }),
     { store: 'meta', type: 'put', value: { key: 'firstWriteAt', value: stamp } },
   ]);
@@ -79,6 +81,8 @@ async function run() {
   $('todoText').textContent = 'New weekly';
   pick('repeat', 'weekly');
   check(ticked() === days(today), `A1: Weekly ticked ${ticked()}, not today's weekday ${days(today)}`);
+  pick('due', 'tomorrow');
+  check(ticked() === days(day(1)), `A1: after the Tomorrow chip the ticked weekday is ${ticked()}, not ${days(day(1))}`);
   pickDate(day(3));
   check(ticked() === days(day(3)), `A1: after picking ${day(3)} the ticked weekday is ${ticked()}, not ${days(day(3))}`);
   if (!await save()) return;
@@ -93,6 +97,26 @@ async function run() {
   if (!await save()) return;
   const kept = await until(() => saved((t) => t.id === 'weekly' && t.due === day(5)), 'the existing weekly todo to save its new date');
   check(kept?.recur?.weekdays?.join() === days(day(3)), `A3: saved weekdays ${kept?.recur?.weekdays}, not ${days(day(3))}`);
+
+  // A5. The todo's only day is also its date's weekday. A tap on that box unticks it and the sheet ticks it again at
+  // once, so nothing looks different, and it is still the todo's own: a new date leaves it.
+  if (!await openFor('own')) return;
+  pick('weekday', weekday(day(2)));
+  check(ticked() === days(day(2)), `A5: after a tap on its only ticked box the todo shows ${ticked()}, not ${days(day(2))}`);
+  pickDate(day(6));
+  check(ticked() === days(day(2)), `A5: a new date moved the todo's own weekday to ${ticked()} after a tap that changed nothing`);
+  if (!await save()) return;
+  const own = await until(() => saved((t) => t.id === 'own' && t.due === day(6)), 'the todo to save its new date');
+  check(own?.recur?.weekdays?.join() === days(day(2)), `A5: saved weekdays ${own?.recur?.weekdays}, not ${days(day(2))}`);
+
+  // A6. The same tap on a new todo: the tick was the sheet's and still is, so it follows the date.
+  if (!await openNew()) return;
+  pick('repeat', 'weekly');
+  pick('weekday', weekday(today));
+  check(ticked() === days(today), `A6: after a tap on the sheet's own tick: ${ticked()}`);
+  pickDate(day(3));
+  check(ticked() === days(day(3)), `A6: the sheet's own tick stopped following the date after a tap that changed nothing: ${ticked()}`);
+  if (!await cancel()) return;
 
   // A2. Weekdays the user ticked stay; once none is left, the sheet's own tick is back and follows the date again.
   if (!await openNew()) return;
@@ -131,7 +155,8 @@ async function run() {
   if (!await save()) return;
   const once = await until(() => saved((t) => t.id === 'missed' && t.recur === null), 'the repeat change to save');
   check(once?.due === today, `B2: the missed daily, changed to Never, saved as due ${once?.due}, not today ${today}`);
-  check(!doc.querySelector('#list .row[data-id="missed"]')?.textContent.includes('Due '), `B2: the list shows it overdue: "${doc.querySelector('#list .row[data-id="missed"]')?.textContent.trim()}"`);
+  const row = doc.querySelector('#list .today .row[data-id="missed"]');
+  check(row && !row.textContent.includes('Due '), `B2: the list ${row ? `shows it overdue: "${row.textContent.trim()}"` : 'no longer shows it under Today'}`);
 }
 
 try {
