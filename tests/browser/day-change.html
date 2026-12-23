@@ -6,10 +6,12 @@
 <script type="module">
 // At a day change, focus on a row's action whose row has gone falls back to that row's neighbour, not the top, both
 // live and on a return. A return across midnight with focus kept doesn't scroll the list.
-// An edit sheet left open over midnight: the weekday it ticks itself moves with the date its chip now means (issue 23).
+// An edit sheet left open over midnight: for a new todo, the weekday it ticks itself moves with the date its chip now
+// means (issue 23); an existing todo keeps the date it has, unless the user changed it (issue 27).
 // The frame's clock reads the frame's Date, shifted by whole days.
 import { createIdbAdapter } from '../../src/js/data/db.js';
 import { addDays, todayLocal, weekday } from '../../src/js/core/date.js';
+import { shortDate } from '../../src/js/ui/format.js';
 
 const failures = [];
 const check = (ok, what) => { if (!ok) failures.push(what); };
@@ -142,18 +144,44 @@ async function run() {
     shiftDays(0);
   }
 
-  // 4. A sheet left open on Weekly over midnight. Today, Tomorrow and This weekend mean the new day's dates, and the
-  // weekday the sheet ticked itself follows, on screen and as saved. A day the user ticked, a todo's own day, and the
-  // tick for a date picked from the calendar stay.
+  // 4. A sheet left open over midnight.
+  // A new todo on Weekly: Today, Tomorrow and This weekend mean the new day's dates, and the weekday the sheet ticked
+  // itself follows, on screen and as saved. A day the user ticked, a todo's own day, and the tick for a date picked
+  // from the calendar stay.
+  // An existing todo whose date wasn't changed in the sheet: the sheet shows the same date for the new day, and a save
+  // leaves it and the repeat as stored. Its due and repeat days are apart below, so a save that sent them would show.
   await reset();
+  const next = addDays(today, 1);
   const ownDay = weekday(addDays(today, 3));
+  const saturday = 6 - weekday(today); // days until the coming Saturday
+  const monday = (8 - weekday(today)) % 7; // and the coming Monday
+  const otherDay = addDays(today, 15); // later than any due date here
+  const monthly = { freq: 'monthly', monthDay: Number(otherDay.slice(8)) };
+  const yearly = { freq: 'yearly', month: Number(otherDay.slice(5, 7)), monthDay: Number(otherDay.slice(8)) };
+  const weeklyRule = { freq: 'weekly', weekdays: [ownDay] };
   await createIdbAdapter().commit([
     todo('own', 'Weekly, due on another day', addDays(today, 4), { recur: { freq: 'weekly', weekdays: [ownDay] } }),
     todo('once', 'Once only', today),
+    todo('today', 'Due today', today),
+    todo('monthly', 'Monthly', today, { recur: monthly }),
+    todo('yearly', 'Yearly', today, { recur: yearly }),
+    todo('weekly', 'Weekly, due today', today, { recur: weeklyRule }),
+    todo('tomorrow', 'Due tomorrow', next, { recur: monthly }),
+    todo('saturday', 'Due on Saturday', addDays(today, saturday)),
+    todo('weekend', 'Due this weekend', addDays(today, monday + 5), { recur: monthly }),
+    todo('daily', 'Missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('daily2', 'Another missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('daily3', 'A third missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('daily4', 'A fourth missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('daily5', 'A fifth missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('back', 'Tomorrow and back', today, { recur: monthly }),
+    todo('cleared', 'Date cleared', today, { recur: monthly }),
+    todo('moved', 'Put off', today),
+    todo('twice', 'Two nights', next, { recur: monthly }),
+    todo('grouped', 'Into a new group', today, { recur: monthly }),
   ]);
   await load();
   if (!await until(() => row('once'), 'the once-only todo')) return;
-  const next = addDays(today, 1);
   const sheet = doc.getElementById('sheet');
   const pick = (group, value) => doc.querySelector(`#sheet input[name="${group}"][value="${value}"]`).click();
   const ticked = () => [...doc.querySelectorAll('#sheet input[name="weekday"]:checked')].map((b) => Number(b.value)).sort().join();
@@ -164,10 +192,13 @@ async function run() {
     doc.getElementById('dateInput').dispatchEvent(new win.Event('change', { bubbles: true }));
   };
 
-  // Moves the clock to `start` days from today, opens the sheet (`id`, or a new todo), runs `tap`, and lets midnight
-  // pass while the app is away. `before` and `after` are the ticked weekdays either side of it. Then saves, and checks
-  // the stored todo is due `due` on the weekdays in `after`.
-  async function overnight(title, { start = 0, id = null, tap = () => {}, before, after, due }) {
+  // Moves the clock to `start` days from today, opens the sheet (`id`, or a new todo), runs `tap`, and lets the days in
+  // `steps` pass while the app is away, one return each. `before` and `after` are the ticked weekdays either side, and
+  // `shows` is the due chip after (or a date, for the Date chip with that date on it). Then saves, and checks the
+  // stored todo is due `due` on the weekdays in `after`, and has the repeat rule `recur` if one is given.
+  // With `midSave`, Save is tapped first and the days pass while it is still storing a new group.
+  async function overnight(title, { start = 0, steps = [1], id = null, tap = () => {}, before = '', after = '', shows = null, midSave = false, due, recur }) {
+    const save = () => doc.getElementById('submitBtn').click();
     shiftDays(start);
     try {
       win.dispatchEvent(new win.Event('focus')); // the clock takes the new day
@@ -177,11 +208,23 @@ async function run() {
       doc.getElementById('todoText').textContent = title;
       tap();
       check(ticked() === before, `test arrangement: "${title}" has ${ticked()} ticked before midnight, not ${before}`);
-      visibility('hidden');
-      shiftDays(start + 1);
-      visibility('visible');
+      if (midSave) save();
+      let at = start;
+      for (const days of steps) {
+        visibility('hidden');
+        shiftDays(at += days);
+        visibility('visible');
+      }
+      check(sheet.open, `test arrangement: "${title}" was saved before midnight`);
       check(ticked() === after, `"${title}" has ${ticked()} ticked after midnight, not ${after}`);
-      doc.getElementById('submitBtn').click();
+      if (shows) {
+        await wait(0); // the date on the Date chip is drawn a moment after the day change
+        const chip = doc.querySelector('#sheet input[name="due"]:checked').value;
+        const shown = chip === 'date' ? doc.getElementById('dateLabel').textContent : chip;
+        const want = /^\d/.test(shows) ? shortDate(shows) : shows;
+        check(shown === want, `"${title}" shows ${shown} after midnight, not ${want}`);
+      }
+      if (!midSave) save();
       if (!await until(() => !sheet.open, `the sheet to close after saving "${title}"`)) return false;
     } finally {
       shiftDays(0);
@@ -190,11 +233,18 @@ async function run() {
     const t = (await createIdbAdapter().load()).todos.find((x) => x.title === title);
     const on = days(...(t?.recur?.weekdays ?? []));
     check(t?.due === due && on === after, `"${title}" saved due ${t?.due} on weekdays ${on}, not ${due} on ${after}`);
+    if (recur !== undefined) check(JSON.stringify(t?.recur) === JSON.stringify(recur), `"${title}" saved repeating ${JSON.stringify(t?.recur)}, not ${JSON.stringify(recur)}`);
     return true;
   }
   const weekly = () => pick('repeat', 'weekly');
+  let made = 0;
+  function newGroup() {
+    doc.getElementById('group').value = '__new__';
+    doc.getElementById('group').dispatchEvent(new win.Event('change', { bubbles: true }));
+    // A name no other case uses: only a group that has to be stored makes Save wait.
+    doc.getElementById('newGroup').value = `Group ${++made}`;
+  }
 
-  const saturday = 6 - weekday(today); // days until the coming Saturday
   const cases = [
     ['Today', { tap: weekly, before: days(weekday(today)), after: days(weekday(next)), due: next }],
     ['Tomorrow', { tap: () => { pick('due', 'tomorrow'); weekly(); }, before: days(weekday(next)), after: days(weekday(addDays(today, 2))), due: addDays(today, 2) }],
@@ -202,11 +252,30 @@ async function run() {
     ['This weekend, Saturday night', { start: saturday, tap: () => { pick('due', 'weekend'); weekly(); }, before: '6', after: '0', due: addDays(today, saturday + 1) }],
     ['This weekend, Sunday night', { start: saturday + 1, tap: () => { pick('due', 'weekend'); weekly(); }, before: '0', after: '6', due: addDays(today, saturday + 7) }],
     ['Every box unticked', { tap: () => { weekly(); pick('weekday', weekday(today)); }, before: days(weekday(today)), after: days(weekday(next)), due: next }],
-    // The date moving on an existing todo is issue 27; what this checks is that the weekday goes with it.
-    ['A once-only todo made weekly', { id: 'once', tap: weekly, before: days(weekday(today)), after: days(weekday(next)), due: next }],
     ['A day the user ticked', { tap: () => { weekly(); pick('weekday', ownDay); }, before: days(weekday(today), ownDay), after: days(weekday(today), ownDay), due: next }],
     ['A picked date', { tap: () => { weekly(); pickDate(picked); }, before: days(weekday(picked)), after: days(weekday(picked)), due: picked }],
     ['A saved day', { id: 'own', before: days(ownDay), after: days(ownDay), due: addDays(today, 4) }],
+
+    ['Renamed, due today', { id: 'today', shows: today, due: today, recur: null }],
+    ['Renamed, monthly', { id: 'monthly', shows: today, due: today, recur: monthly }],
+    ['Renamed, yearly', { id: 'yearly', shows: today, due: today, recur: yearly }],
+    ['Renamed, weekly', { id: 'weekly', before: days(ownDay), after: days(ownDay), shows: today, due: today, recur: weeklyRule }],
+    ['Renamed, due tomorrow', { id: 'tomorrow', shows: 'today', due: next, recur: monthly }],
+    ['Renamed, This weekend tapped on its Saturday', { id: 'saturday', start: saturday, tap: () => pick('due', 'weekend'), shows: addDays(today, saturday), due: addDays(today, saturday), recur: null }],
+    ['Renamed, This weekend, back after it', { id: 'weekend', start: monday, steps: [6], shows: addDays(today, monday + 5), due: addDays(today, monday + 5), recur: monthly }],
+    ['Renamed, two nights', { id: 'twice', steps: [1, 1], shows: next, due: next, recur: monthly }],
+    ['Renamed, Tomorrow and back to Today', { id: 'back', tap: () => { pick('due', 'tomorrow'); pick('due', 'today'); }, shows: today, due: today, recur: monthly }],
+    ['Renamed, a picked date cleared', { id: 'cleared', tap: () => { pickDate(picked); pickDate(''); }, shows: today, due: today, recur: monthly }],
+    ['Renamed, midnight during the save', { id: 'grouped', tap: newGroup, midSave: true, due: today, recur: monthly }],
+    ['A once-only todo made weekly', { id: 'once', tap: weekly, before: days(weekday(today)), after: days(weekday(today)), shows: today, due: today }],
+    // A missed daily is due today, whatever day that is, and its stored date is left alone until something changes it.
+    ['Renamed, missed daily', { id: 'daily', shows: 'today', due: addDays(today, -4), recur: { freq: 'daily' } }],
+    ['Missed daily, no longer repeating', { id: 'daily2', tap: () => pick('repeat', 'never'), shows: 'today', due: next, recur: null }],
+    ['Missed daily, the day going back', { id: 'daily3', start: 1, steps: [-1], tap: () => pick('repeat', 'never'), shows: 'today', due: today, recur: null }],
+    ['Missed daily, midnight during the save', { id: 'daily4', tap: newGroup, midSave: true, due: addDays(today, -4), recur: { freq: 'daily' } }],
+    ['Missed daily, a picked date', { id: 'daily5', tap: () => { pickDate(today); pick('repeat', 'never'); }, shows: today, due: today, recur: null }],
+    // A date the user did change is a chip like a new todo's: it means the day it is at Save.
+    ['Put off to Tomorrow', { id: 'moved', tap: () => pick('due', 'tomorrow'), shows: 'tomorrow', due: addDays(today, 2), recur: null }],
   ];
   for (const [title, opts] of cases) if (!await overnight(title, opts)) return;
 }
