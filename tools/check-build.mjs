@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { PUSH_URL } from '../src/js/features/badge.js';
 import { ALLOWED, walk } from './stamp.mjs';
 
@@ -76,8 +77,14 @@ try {
   problems.push(`can't read wrangler.jsonc: ${err.message}`);
 }
 
+// Page weight: the page plus the CSS and JS it loads, gzipped (not fonts, icons or the service worker). The budget is
+// about a third above the size measured when it was set (48.5 KB, 2026-12-23), so a heavy new dependency fails here.
+const BUDGET_KB = 65;
+const weight = files.filter((f) => f !== 'sw.js' && /\.(?:html|js|css)$/.test(f)).reduce((sum, f) => sum + gzipSync(readFileSync(join(dist, f))).length, 0);
+check(weight <= BUDGET_KB * 1024, `the page weighs ${(weight / 1024).toFixed(1)} KB gzipped, over the ${BUDGET_KB} KB budget`);
+
 if (problems.length) {
   console.error(`build check: ${problems.length} problem${problems.length === 1 ? '' : 's'}\n${problems.map((p) => `- ${p}`).join('\n')}`);
   process.exit(1);
 }
-console.log(`build check passed: release ${version}, ${files.length} files`);
+console.log(`build check passed: release ${version}, ${files.length} files, ${(weight / 1024).toFixed(1)} KB gzipped`);
