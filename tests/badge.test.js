@@ -59,7 +59,7 @@ test('base64url decodes to bytes', () => {
 });
 
 // sw.js can't import, so it holds copies of notificationText and the local-day formula.
-const swSource = readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8');
+const swSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 
 function loadWorker(extra = {}) {
   const listeners = {};

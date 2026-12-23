@@ -1,0 +1,16 @@
+// The planner app on Cloudflare: static files from dist/, no Worker script.
+// The push Worker in push/ is a separate Worker with its own config.
+{
+  "name": "planner",
+  "compatibility_date": "2026-12-16",
+  // not_found_handling stays unset: a missing file must be a 404, never the page, or a phone would cache HTML as a script.
+  "assets": {
+    "directory": "./dist"
+  },
+  "routes": [
+    { "pattern": "planner.samfeldstein.com", "custom_domain": true }
+  ],
+  // The app has one address: its data belongs to the origin, so a second one would be a second, empty app.
+  "workers_dev": false,
+  "send_metrics": false
+}

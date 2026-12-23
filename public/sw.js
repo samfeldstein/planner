@@ -1,22 +1,30 @@
 // Precache everything, serve cache-first, never touch the network for app files after install.
 // Also shows the daily push: a notification, plus the Home Screen badge from the page's forecast.
 // This stays a classic script (installed phones update it as one), so it imports nothing.
-// build.mjs stamps VERSION (a content hash) and ASSETS, so every release changes this file's bytes
+// tools/stamp.mjs stamps VERSION (a content hash) and ASSETS, so every release changes this file's bytes
 // and installs a fresh cache. Unstamped (dev), ASSETS is empty and this worker does nothing.
 
 const VERSION = '__VERSION__';
-const ASSETS = [/*__ASSETS__*/];
+const ASSETS = [/*__ASSETS__*/]; // [path, SHA-256] pairs; the page is './', because Cloudflare redirects index.html
 const CACHE = `planner-${VERSION}`;
 
 const abs = (path) => new URL(path, self.location).href;
 
+async function sha256(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // Fetch past GitHub Pages' fixed 10-minute cache; any failure fails the install and keeps the old version.
-    await Promise.all(ASSETS.map(async (path) => {
+    // Fetch past the HTTP cache; any failure fails the install and keeps the old version. A 200 isn't enough: during a
+    // deploy it can be a neighbouring release's file, and browsers refuse a redirected response for a navigation.
+    await Promise.all(ASSETS.map(async ([path, hash]) => {
       const res = await fetch(new Request(`${abs(path)}?v=${VERSION}`, { cache: 'reload' }));
       if (!res.ok) throw new Error(`${path}: ${res.status}`);
+      if (res.redirected) throw new Error(`${path}: redirected`);
+      if (await sha256(await res.clone().arrayBuffer()) !== hash) throw new Error(`${path}: not this release's file`);
       await cache.put(abs(path), res);
     }));
   })());
@@ -43,7 +51,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(req.mode === 'navigate' ? abs('index.html') : req.url);
+    const hit = await cache.match(req.mode === 'navigate' ? abs('./') : req.url);
     return hit ?? fetch(req);
   })());
 });

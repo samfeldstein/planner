@@ -8,7 +8,7 @@ Ruled, flat, square corners, no shadows (except the round + button), airy, restr
 
 ## Type
 
-- **Kalam** (self-hosted, `src/fonts/`): date numeral, weekday, group labels, task titles, buttons.
+- **Kalam** (self-hosted, `public/fonts/`): date numeral, weekday, group labels, task titles, buttons.
 - **Kalam everywhere**: no system sans.
 - Fallback for Kalam: Bradley Hand, cursive.
 
