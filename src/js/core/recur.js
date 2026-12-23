@@ -38,8 +38,6 @@ export function nextAfter(rule, d) {
   }
 }
 
-export const firstOnOrAfter = (rule, d) => (rule.freq === 'interval' ? d : nextAfter(rule, addDays(d, -1)));
-
 // What the UI and sorting read. Never written back.
 export const effectiveDue = (todo, today) =>
   todo.recur?.freq === 'daily' && todo.due < today ? today : todo.due;
@@ -58,11 +56,11 @@ export function anchorRule(rule, start) {
   return { freq: 'daily' };
 }
 
-// Used by create and by edit-save: returns the anchored rule and first due date.
+// Used by create and by edit-save: returns the anchored rule and first due date. The chosen date is
+// always kept, even when it isn't one of a weekly rule's days; those apply from the next one on.
 export function schedule(recur, start) {
   if (!recur) return { recur: null, due: start };
-  const rule = anchorRule(recur, start);
-  return { recur: rule, due: firstOnOrAfter(rule, start) };
+  return { recur: anchorRule(recur, start), due: start };
 }
 
 export function complete(todo, today) {
