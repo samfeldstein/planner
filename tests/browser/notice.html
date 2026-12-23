@@ -64,7 +64,12 @@ async function run() {
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
   win.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
   const logError = win.console.error.bind(win.console);
-  win.console.error = (...args) => { failures.push(`console.error: ${args.join(' ')}`); logError(...args); };
+  let errorsExpected = 0; // a step that makes a save fail expects the app to log it
+  win.console.error = (...args) => {
+    if (errorsExpected > 0) { errorsExpected -= 1; return; }
+    failures.push(`console.error: ${args.join(' ')}`);
+    logError(...args);
+  };
   const $ = (id) => doc.getElementById(id);
   if (!await until(() => doc.querySelector('#list .upcoming'), 'the list to render')) return;
   await wait(300); // let the app finish loading the store
@@ -76,9 +81,14 @@ async function run() {
   const held = [];
   const realSet = win.setTimeout.bind(win);
   const realClear = win.clearTimeout.bind(win);
+  // keyboard-fit.js asks for its 150 ms inside a focusout; the notice never does. A window's capture listener runs
+  // before the document's listeners and its bubble listener after them, so `fit` marks keyboard-fit's timers.
+  let inFocusout = false;
+  win.addEventListener('focusout', () => { inFocusout = true; }, true);
+  win.addEventListener('focusout', () => { inFocusout = false; });
   win.setTimeout = (fn, ms, ...args) => {
     if (![150, 5000, 8000].includes(ms)) return realSet(fn, ms, ...args);
-    const timer = { id: `held-${held.length + 1}`, ms, fn, state: 'live' };
+    const timer = { id: `held-${held.length + 1}`, ms, fn, state: 'live', fit: ms === 150 && inFocusout };
     held.push(timer);
     return timer.id;
   };
@@ -88,12 +98,13 @@ async function run() {
     if (timer.state === 'live') timer.state = 'cleared';
   };
   const fire = (timer) => { timer.state = 'fired'; timer.fn(); };
-  // A notice's time on screen, and the waits before one shows.
+  // A notice's time on screen (live), and a notice's wait before it shows (waits).
   const live = () => held.filter((t) => t.state === 'live' && t.ms !== 150);
   const liveSummary = () => live().map((t) => t.ms).join() || 'none';
   const asked = () => held.filter((t) => t.ms !== 150).length;
-  const waits = () => held.filter((t) => t.state === 'live' && t.ms === 150);
-  const fireWaits = () => { for (const timer of waits()) fire(timer); };
+  const waits = () => held.filter((t) => t.state === 'live' && t.ms === 150 && !t.fit);
+  // Lets everything held for 150 ms through: the waiting notice, and keyboard-fit's own.
+  const fireWaits = () => { for (const timer of held.filter((t) => t.state === 'live' && t.ms === 150)) fire(timer); };
 
   const text = () => $('noticeText')?.textContent;
   const undoBtn = () => $('noticeUndo');
@@ -161,7 +172,7 @@ async function run() {
   if (!await del('milk', { hold: true })) return;
   // Not yet: the sheet's close and the focus move that follows it come first, and the notice waits out its 150 ms.
   check(text() === '', `the notice text was already "${text()}" as the sheet closed`);
-  check(waits().length > 0, 'no 150 ms wait was asked for before the notice');
+  check(waits().length === 1, `the notice waits on ${waits().length} timers of 150 ms, not one`);
   fireWaits();
   await until(() => text(), 'the notice after a delete');
   check(!await saved('milk'), 'Delete left the todo in the database');
@@ -174,11 +185,27 @@ async function run() {
   check(textWhileOpen.length > 0 && !textWhileOpen.includes(true), `the notice text changed while the sheet was still open (${textWhileOpen.join()})`);
   check(liveSummary() === '8000', `after a delete the notice's timers are ${liveSummary()}, not one of 8000`);
 
-  // 3. Undo, from the keyboard: the todo is back as it was, the notice is gone, and focus is on its row. A second
+  // 3. Undo, from the keyboard. When the save fails the line says so, Undo stays (with focus, and a fresh 8 s) and
+  // can be pressed again. Then: the todo is back as it was, the notice is gone, and focus is on its row. A second
   // press before the first has saved does nothing: the todo is written once.
+  const realPut = win.IDBObjectStore.prototype.put;
+  win.IDBObjectStore.prototype.put = function put(...args) {
+    if (this.name !== 'todos') return realPut.apply(this, args);
+    win.IDBObjectStore.prototype.put = realPut;
+    throw new Error('test: this save fails');
+  };
+  errorsExpected = 1;
+  const timerBefore = live()[0];
+  undoBtn().focus();
+  undoBtn().click();
+  await until(() => text() === "Couldn't undo.", 'the notice to say the Undo failed');
+  check(errorsExpected === 0, 'the failed Undo was not logged');
+  errorsExpected = 0;
+  check(undoBtn() && doc.activeElement === undoBtn(), 'after a failed Undo the button is gone or lost focus');
+  check(timerBefore?.state === 'cleared' && liveSummary() === '8000', `after a failed Undo the timers are ${liveSummary()} (the first one ${timerBefore?.state})`);
+  check(!await saved('milk'), 'the todo is back although its save failed');
   const firstTimer = live()[0];
   let writes = 0;
-  const realPut = win.IDBObjectStore.prototype.put;
   win.IDBObjectStore.prototype.put = function put(...args) {
     if (this.name === 'todos') writes += 1;
     return realPut.apply(this, args);
@@ -250,12 +277,18 @@ async function run() {
   app.scrollTop += box(under).top - (box(app).bottom - 60);
   check(box(under).bottom <= box(app).bottom && box(under).top > box(app).bottom - 80, `test arrangement: the row is at ${box(under).top} to ${box(under).bottom}, not in the bottom 80px of a box ending at ${box(app).bottom}`);
   const place = app.scrollTop;
+  // The row is struck before its save; the save's own redraw is the one that focuses it again, so wait for the save.
+  const record = async () => JSON.stringify(await saved(underId)) ?? 'gone';
+  const unchecked = await record();
   under.querySelector('.task').click();
   if (!await until(() => doc.querySelector(`#list .row.done[data-id="${underId}"]`), 'the tapped row to be struck')) return;
+  if (!await until(async () => await record() !== unchecked, 'the check-off to be saved')) return;
+  const checked = await record();
   await wait(100);
   check(app.scrollTop === place, `a check-off near the bottom moved the list from ${place} to ${app.scrollTop}`);
   doc.querySelector(`#list .row.done[data-id="${underId}"] .task`).click();
   if (!await until(() => row(underId), 'the tapped row to be unstruck')) return;
+  if (!await until(async () => await record() !== checked, 'the uncheck to be saved')) return;
   await wait(100);
   check(app.scrollTop === place, `undoing a check-off near the bottom moved the list from ${place} to ${app.scrollTop}`);
   frame.style.height = '700px';
