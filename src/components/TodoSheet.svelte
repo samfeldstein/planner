@@ -262,6 +262,10 @@
     // The close event comes a moment after close(), so a sheet reopened in between keeps its todo.
     sheet.addEventListener('close', () => { if (!sheet.open) editing = null; });
 
+    // The Today, Tomorrow and This weekend chips read the clock, so a sheet left open over midnight means a new date.
+    // The weekday the sheet ticked for it follows, on screen before Save.
+    clock.on(refreshRepeat);
+
     keyboardFit.init({ typing });
   });
 </script>
