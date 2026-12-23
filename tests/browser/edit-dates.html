@@ -8,11 +8,12 @@
 // A. Weekly ticks the due date's weekday for you, and that tick follows the date (picked or from a chip). One rule
 //    decides whose the ticked days are: after any tap on a weekday box that leaves a box ticked, and on a todo opened
 //    with saved days, they are the user's and never move, and a tap changes only the box tapped. After a tap that
-//    leaves none ticked, the sheet ticks the date's weekday and that tick follows the date again.
+//    leaves none ticked, the sheet ticks the date's weekday and that tick follows the date again. Leaving Weekly and
+//    coming back changes nothing about whose they are.
 // B. A missed daily todo opens with the date the list shows (today), not its old stored date, and a save still sends
 //    only what changed.
 import { createIdbAdapter } from '../../src/js/data/db.js';
-import { addDays, todayLocal, weekday } from '../../src/js/core/date.js';
+import { addDays, thisWeekend, todayLocal, weekday } from '../../src/js/core/date.js';
 
 const failures = [];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,6 +40,7 @@ async function run() {
   await adapter.commit([
     seed('weekly', 'Existing weekly', day(3), { freq: 'weekly', weekdays: [weekday(day(3))] }),
     seed('own', 'Weekly on its own day', day(2), { freq: 'weekly', weekdays: [weekday(day(2))] }),
+    seed('two', 'Weekly on two days', day(1), { freq: 'weekly', weekdays: [weekday(day(1)), weekday(day(4))].sort() }),
     seed('missed', 'Missed daily', day(-4), { freq: 'daily' }),
     { store: 'meta', type: 'put', value: { key: 'firstWriteAt', value: stamp } },
   ]);
@@ -84,6 +86,10 @@ async function run() {
   check(ticked() === days(today), `A1: Weekly ticked ${ticked()}, not today's weekday ${days(today)}`);
   pick('due', 'tomorrow');
   check(ticked() === days(day(1)), `A1: after the Tomorrow chip the ticked weekday is ${ticked()}, not ${days(day(1))}`);
+  pick('due', 'weekend');
+  check(ticked() === days(thisWeekend(today)), `A1: after the This weekend chip the ticked weekday is ${ticked()}, not ${days(thisWeekend(today))}`);
+  pick('due', 'today');
+  check(ticked() === days(today), `A1: back on the Today chip the ticked weekday is ${ticked()}, not ${days(today)}`);
   pickDate(day(3));
   check(ticked() === days(day(3)), `A1: after picking ${day(3)} the ticked weekday is ${ticked()}, not ${days(day(3))}`);
   if (!await save()) return;
@@ -172,8 +178,8 @@ async function run() {
   check(ticked() === days(day(3)), `A9: the user's own day moved to ${ticked()} after the date passed over it`);
   if (!await cancel()) return;
 
-  // A12. A tap changes only the box tapped. The date moved while two days were ticked; unticking the user's day leaves
-  // the first one where it was.
+  // A12. A tap that leaves a box ticked changes only the box tapped. The date moved while two days were ticked;
+  // unticking the user's day leaves the first one where it was.
   if (!await openNew()) return;
   pick('repeat', 'weekly');
   pick('weekday', weekday(day(2)));
@@ -215,6 +221,24 @@ async function run() {
   pickDate(day(2));
   pick('repeat', 'weekly');
   check(ticked() === days(day(2)), `A4: back on Weekly the ticked weekday is ${ticked()}, not ${days(day(2))}`);
+  if (!await cancel()) return;
+
+  // A4 for a todo's own day: away from Weekly, a new date, and back, and it is still the todo's day.
+  if (!await openFor('own')) return;
+  pick('repeat', 'never');
+  pickDate(day(6));
+  pick('repeat', 'weekly');
+  check(ticked() === days(day(2)), `A4: back on Weekly the todo's own weekday is ${ticked()}, not ${days(day(2))}`);
+  if (!await cancel()) return;
+
+  // A14. A todo saved on two days keeps both when the date changes, and the other one when one is unticked.
+  if (!await openFor('two')) return;
+  check(ticked() === days(day(1), day(4)), `A14: the todo opened with ${ticked()} ticked, not ${days(day(1), day(4))}`);
+  pickDate(day(6));
+  check(ticked() === days(day(1), day(4)), `A14: a new date moved the todo's two weekdays to ${ticked()}`);
+  pick('weekday', weekday(day(1)));
+  pickDate(day(5));
+  check(ticked() === days(day(4)), `A14: with one of its days unticked, a new date left ${ticked()}, not ${days(day(4))}`);
   if (!await cancel()) return;
 
   // B1. A missed daily todo opens on Today, as the list shows it. A title-only save leaves its stored date alone.

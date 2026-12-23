@@ -27,8 +27,8 @@
   // list shows (a missed daily reads as today), so the sheet opens on that date and a save compares against it.
   let editing = null;
   // Whether the ticked weekdays are the user's or the todo's own. While they aren't, the sheet ticks the due date's
-  // weekday itself and that tick follows the date. One rule sets it, so a tap changes only the box tapped: see
-  // onFormChange. (Two finer rules were tried and each got some order of taps wrong.)
+  // weekday itself and that tick follows the date. One rule sets it, so a tap that leaves a box ticked changes only
+  // that box: see open and onFormChange. (Two finer rules were tried and each got some order of taps wrong.)
   let daysTouched = false;
 
   let isNew = $state(false);
