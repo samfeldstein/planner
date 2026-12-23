@@ -13,7 +13,8 @@
 // releases: the real build and B take turns being the newer one.
 // This page is in the worker's scope too, so it sees the same registration, caches and storage as the frame, but no
 // worker ever controls it (none claims a page), so it never keeps an old release alive.
-// Each step stops the test when a wait runs out, since the later steps build on it.
+// A wait that runs out stops the test, since the later steps build on it. (Two don't: a cache that never fills, and
+// step 7's arrangement check, which are recorded as failures and carry on.)
 
 const failures = [];
 const check = (ok, what) => { if (!ok) failures.push(what); };

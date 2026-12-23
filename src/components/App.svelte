@@ -66,8 +66,9 @@
     if (pageMode() !== 'run') return; // boot.js shows the install guide or goes to https
     const clock = createClock();
     const adapter = createIdbAdapter({
-      // The only reload in the app. It needs a second window of it that has started a release with a newer database:
-      // this one can't use the database any more, and it has to let go for the other to finish.
+      // The only reload in the app. It needs a second window of it that has started a release with a newer database,
+      // which can only happen while no worker controls this one (its first session). db.js has already closed this
+      // window's connection so the other can finish; the reload gets this window working again.
       onVersionChange: () => location.reload(),
       onBlocked: () => fail('Close other Planner windows to finish updating.'),
     });

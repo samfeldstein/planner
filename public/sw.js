@@ -3,8 +3,9 @@
 // the network.
 // Also shows the daily push: a notification, plus the Home Screen badge from the page's forecast.
 // This stays a classic script (installed phones update it as one), so it imports nothing.
-// tools/stamp.mjs stamps VERSION (a hash of the release's files and of this one) and ASSETS, so every release changes
-// this file's bytes and installs a fresh cache. Unstamped (dev), ASSETS is empty and this worker does nothing.
+// tools/stamp.mjs stamps VERSION (a hash of the release's files and of this one) and ASSETS, so every release that
+// changes any of them changes this file's bytes and installs a fresh cache. Unstamped (dev), ASSETS is empty and this
+// worker does nothing.
 
 const VERSION = '__VERSION__';
 const ASSETS = [/*__ASSETS__*/]; // [path, SHA-256] pairs; the page is './', because Cloudflare redirects index.html

@@ -24,9 +24,9 @@ A release whose app can't start shows "Planner couldn't start. Close it and open
 
 Each release leaves its files on the phone, about 170 KB. Nothing deletes old ones yet (issue 19).
 
-**Not checked on an iPhone yet:** that a release which has downloaded and is waiting is still there after iOS ends the app, and starts at the next launch. The tests show it in Chrome, where a page being closed stands for the app being closed. If the version in Options never changes after a release, however often the app is closed and opened, that step is failing on iOS. The way out needs nothing done on the phone: release a `public/sw.js` that calls `self.skipWaiting()` first thing in its `install` handler, which starts a new release as soon as it has downloaded, under the open app. That hasn't been tried, and `tests/sw-install.test.js` fails on it by design, so that test changes with it.
+**Not checked on an iPhone yet:** that a release which has downloaded and is waiting is still there after iOS ends the app, and starts at the next launch. The tests show it in Chrome, where a page being closed stands for the app being closed. If the version in Options never changes after a release, however often the app is closed and opened, that step is failing on iOS. The way out needs nothing done on the phone: release a `public/sw.js` that calls `self.skipWaiting()` first thing in its `install` handler, which starts a new release as soon as it has downloaded, under the open app. The open app keeps showing the old version until its next launch. That hasn't been tried on a phone, and three checks fail on it by design and change with it: `tests/sw-install.test.js`, `tests/browser/update.html` and `tests/browser/boot-fail.html`.
 
-One reload is left in the app, and it isn't an update: with the app open in two windows on a computer, a window reloads when the other one starts a release that has a newer database. An installed iPhone app has one window.
+One reload is left in the app, and it isn't an update: with the app open in two windows on a computer, a window reloads when the other one starts a release that has a newer database. That needs the first window to be in its first session, before any version is installed; after that, an open window keeps a new release waiting. An installed iPhone app has one window.
 
 ## Build settings
 

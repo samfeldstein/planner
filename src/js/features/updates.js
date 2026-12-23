@@ -14,8 +14,9 @@ export function startUpdates({ sw, doc }) {
       const reg = await sw.register('sw.js', { scope: './', updateViaCache: 'none' });
       await reg.update();
     } catch {
-      // Offline, or sw.js couldn't be fetched. (A release whose files fail the worker's own checks fails later, inside
-      // the browser, and never gets here.) Either way the browser keeps what it has and the next check tries again.
+      // Offline, sw.js couldn't be fetched or run, or a first install failed (the browser then has no registration
+      // left). A later release whose files fail the worker's own checks fails inside the browser and doesn't get here.
+      // The next check tries again.
     }
   };
   doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') check(); });
