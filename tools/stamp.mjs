@@ -3,24 +3,26 @@
 // it on changed copies of dist/ to make more releases. No dependencies.
 
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SW_TEMPLATE = fileURLToPath(new URL('../public/sw.js', import.meta.url));
 
-// Everything a release may hold. Cloudflare serves the folder as it is, except its own config files (_headers and the
-// like), which it doesn't serve at all: one of those in sw.js's list would fail every phone's install.
-export const ALLOWED = /^(?:index\.html|manifest\.webmanifest|sw\.js|css\/[^/]+\.css|fonts\/[^/]+\.woff2|icons\/[^/]+\.png|assets\/[^/]+\.(?:js|css))$/;
+// Everything a release may hold, and no dotfile. Cloudflare serves the folder as it is, except its own config files
+// (_headers and the like), which it doesn't serve at all: one of those in sw.js's list would fail every phone's install.
+export const ALLOWED = /^(?:index\.html|manifest\.webmanifest|sw\.js|(?:css\/[^/]+\.css|fonts\/[^/]+\.woff2|icons\/[^/]+\.png|assets\/[^/]+\.(?:js|css))(?<!\/\.[^/]*))$/;
+
+// What the Finder leaves in any folder it has shown, public/ included. Deleted from the release, not published.
+const JUNK = /(?:^|\/)\.DS_Store$/;
 
 const META = /(<meta name="planner-version" content=")[^"]*(")/;
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-// Every file under dir as a /-separated path, dotfiles skipped.
+// Every file under dir as a /-separated path, dotfiles too: Cloudflare would publish those like any other file.
 export function walk(dir, prefix = '') {
   return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name.startsWith('.')) return [];
     const path = `${prefix}${entry.name}`;
     return entry.isDirectory() ? walk(dir, `${path}/`) : [path];
   }).sort();
@@ -28,7 +30,9 @@ export function walk(dir, prefix = '') {
 
 // swTemplate is the text of public/sw.js. Everything is checked before anything is written.
 export function stamp(dir, { swTemplate }) {
-  const files = walk(dir);
+  const found = walk(dir);
+  const junk = found.filter((f) => JUNK.test(f));
+  const files = found.filter((f) => !JUNK.test(f));
   const bad = files.filter((f) => !ALLOWED.test(f));
   if (bad.length) throw new Error(`Not allowed in a release: ${bad.join(', ')}`);
   if (!swTemplate.includes("'__VERSION__'") || !swTemplate.includes('[/*__ASSETS__*/]')) throw new Error('sw.js is missing its placeholders');
@@ -47,6 +51,7 @@ export function stamp(dir, { swTemplate }) {
   const stamped = withVersion(version);
   const assets = cached.map((f) => (f === 'index.html' ? ['./', sha256(stamped)] : [f, sha256(readFileSync(join(dir, f)))]));
   const list = `[\n${assets.map((a) => `  ${JSON.stringify(a)}`).join(',\n')}\n]`;
+  for (const f of junk) rmSync(join(dir, f));
   writeFileSync(join(dir, 'index.html'), stamped);
   writeFileSync(join(dir, 'sw.js'), swTemplate.replace("'__VERSION__'", `'${version}'`).replace('[/*__ASSETS__*/]', () => list));
   return { version, assets };

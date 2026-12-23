@@ -93,12 +93,21 @@ test('a missing placeholder or version meta throws and nothing is written', (t) 
   }
 });
 
-test('dotfiles are neither checked nor listed', (t) => {
+test("Finder's .DS_Store files are deleted, and the release is the same without them", (t) => {
   const plain = stamp(built(t), { swTemplate }).version;
   const dir = built(t, { '.DS_Store': 'x', 'css/.DS_Store': 'x' });
   assert.equal(stamp(dir, { swTemplate }).version, plain);
   assert.ok(listed(dir).length > 0, 'nothing is listed');
-  assert.ok(!listed(dir).some(([path]) => path.includes('.DS_Store')));
+  assert.deepEqual(Object.keys(all(dir)).filter((f) => f.includes('.DS_Store')), []);
+});
+
+test('any other dotfile fails, like any file outside the allowlist, and nothing is written or deleted', (t) => {
+  for (const path of ['.env', 'css/.secret.css', '.well-known/thing.json', '.assetsignore']) {
+    const dir = built(t, { [path]: 'x', 'icons/.DS_Store': 'x' });
+    const before = all(dir);
+    assert.throws(() => stamp(dir, { swTemplate }), (err) => err.message.startsWith('Not allowed in a release: ') && err.message.includes(path));
+    assert.deepEqual(all(dir), before);
+  }
 });
 
 test('a second run changes nothing, and on a changed copy it makes a new release', (t) => {
