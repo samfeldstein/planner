@@ -1,0 +1,321 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An update never loses data</title>
+<pre id="out">running…</pre>
+<iframe id="app" style="width:400px;height:700px"></iframe>
+<script type="module">
+// An update never loses data, and the updater's rules hold in a real browser: a release takes over only while the app
+// is hidden with no dialog open, the app opens offline every time, and Check for updates tells the truth.
+// The frame starts as a first session (it loaded with no worker, and the worker claimed it), which the old updater got
+// wrong. The runner's test builds are the releases: the real build and B take turns being the newer one.
+// This page is in the worker's scope too, so it sees the same registration, caches and storage as the frame.
+// Each step stops the test when a wait runs out, since the later steps build on it.
+
+const failures = [];
+const check = (ok, what) => { if (!ok) failures.push(what); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 5000) {
+  const end = performance.now() + ms;
+  do {
+    const v = await fn();
+    if (v) return v;
+    await wait(20);
+  } while (performance.now() < end);
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const FAILED = "Couldn't check. Try again when you're online.";
+const CHECK_EVERY = 10 * 60 * 1000; // features/updates.js
+
+// The frame. Its document changes at each reload, so these always look at the current one.
+const frame = document.getElementById('app');
+const win = () => frame.contentWindow;
+const el = (id) => frame.contentDocument?.getElementById(id);
+const version = () => frame.contentDocument?.querySelector('meta[name="planner-version"]')?.content;
+const listed = (title) => Boolean(el('list')?.checkVisibility() && [...el('list').querySelectorAll('.row')].some((r) => r.textContent.includes(title)));
+
+// The frame's current page. Its window carries a mark that a reload takes away. Chrome spends about a second activating
+// the new worker before the reloaded page appears, so this also notes a takeover or a reload as soon as it is asked for.
+let page = null;
+function adopt() {
+  page = { posted: 0, leaving: false };
+  const mine = page;
+  const w = win();
+  w.__page = page;
+  w.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
+  w.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
+  w.navigation.addEventListener('navigate', (e) => { if (e.navigationType === 'reload') mine.leaving = true; });
+  const post = w.ServiceWorker.prototype.postMessage;
+  w.ServiceWorker.prototype.postMessage = function (...args) { mine.posted += 1; return post.apply(this, args); };
+}
+const samePage = () => win().__page === page && !page.leaving;
+// Waits for the frame to open on a release with its todos drawn, and marks the new page.
+async function opened(hash, what) {
+  await until(() => {
+    if (!frame.contentDocument) throw new Error(`the browser could not open the page on ${what}`);
+    return win().__page !== page && version();
+  }, what);
+  check(version() === hash, `${what}: it opened ${version()}, not ${hash}`);
+  await until(() => listed('Water plants') && listed('Call mom'), `the todos to show after ${what}`);
+  adopt();
+}
+function reopen(hash, what) {
+  win().location.reload();
+  return opened(hash, what);
+}
+// A reload is asked for within a few milliseconds of its cause, so half a second is plenty.
+async function staysPut(what) {
+  const end = performance.now() + 500;
+  while (performance.now() < end) {
+    if (!samePage()) throw new Error(`the page reloaded ${what}`);
+    await wait(20);
+  }
+}
+
+function hide() {
+  const doc = frame.contentDocument;
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+}
+function show() {
+  const doc = frame.contentDocument;
+  delete doc.visibilityState;
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+}
+// A return after the 10 minutes in which returns don't check. Only Date.now() moves: the app reads the day another way.
+function returnLater() {
+  const { Date } = win();
+  const now = Date.now;
+  Date.now = () => now() + CHECK_EVERY + 1000;
+  try { show(); } finally { Date.now = now; }
+}
+
+// The runner. files is what the served release's sw.js says a phone caches.
+async function control(query) {
+  const res = await fetch(`/__serve?${query}`, { method: 'POST' });
+  if (!res.ok) throw new Error(`/__serve?${query} answered ${res.status}`);
+  return res.json();
+}
+async function serve(build) {
+  const { version: hash } = await control(`build=${build}`);
+  const sw = await (await fetch('/sw.js', { cache: 'no-store' })).text();
+  if (!sw.includes(`'${hash}'`)) throw new Error(`test arrangement: /sw.js is not ${build}'s`);
+  const files = JSON.parse(sw.match(/const ASSETS = (\[[\s\S]*?\n\]);/)[1]).map(([path]) => new URL(path, `${location.origin}/`).href).sort();
+  return { hash, files };
+}
+async function down(yes) {
+  await control(`down=${yes ? 1 : 0}`);
+  const { status } = await fetch(`/css/app.css?${Math.random()}`);
+  if ((status === 503) !== yes) throw new Error(`test arrangement: with down=${yes ? 1 : 0} the server answers ${status}`);
+}
+
+const registration = () => navigator.serviceWorker.getRegistration('/');
+// Waits for a release to install and wait, without taking over.
+async function waiting(what) {
+  const worker = await until(async () => (await registration())?.waiting, `${what} to install and wait`);
+  check(samePage(), `${what} took over while the app was in view`);
+  return worker;
+}
+// Only this release's cache is left, and it holds every file its sw.js lists.
+async function cachedOnly({ hash, files }, what) {
+  const names = async () => (await caches.keys()).filter((k) => k.startsWith('planner-')).join();
+  await until(async () => await names() === `planner-${hash}`, `${what}'s cache to be the only one`);
+  const held = (await (await caches.open(`planner-${hash}`)).keys()).map((r) => r.url).sort();
+  check(held.join() === files.join(), `${what}'s cache holds ${held.join(' ')}, not ${files.join(' ')}`);
+}
+
+// Everything the app has saved, as text: each IndexedDB store's keys and records, and localStorage.
+async function saved() {
+  const db = await new Promise((resolve, reject) => {
+    const r = indexedDB.open('planner');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  try {
+    const stores = {};
+    const tx = db.transaction([...db.objectStoreNames]);
+    const read = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    await Promise.all([...db.objectStoreNames].map(async (name) => {
+      const [keys, values] = await Promise.all([read(tx.objectStore(name).getAllKeys()), read(tx.objectStore(name).getAll())]);
+      stores[name] = { keys, values };
+    }));
+    return {
+      idb: JSON.stringify([db.version, Object.entries(stores).sort()]),
+      local: JSON.stringify(Object.entries(localStorage).sort()),
+    };
+  } finally {
+    db.close();
+  }
+}
+let before;
+async function sameData(when) {
+  const now = await saved();
+  check(now.idb === before.idb, `${when}, IndexedDB holds ${now.idb}, not ${before.idb}`);
+  check(now.local === before.local, `${when}, localStorage holds ${now.local}, not ${before.local}`);
+}
+
+const sheetOpen = () => Boolean(el('sheet')?.open);
+async function addTodo(title, { due = 'today', repeat = 'never', group } = {}) {
+  el('addBtn').click();
+  await until(sheetOpen, `the sheet for "${title}"`);
+  el('todoText').textContent = title;
+  el('sheet').querySelector(`input[name="due"][value="${due}"]`).click();
+  el('sheet').querySelector(`input[name="repeat"][value="${repeat}"]`).click();
+  if (group) {
+    el('group').value = '__new__';
+    el('group').dispatchEvent(new (win().Event)('change', { bubbles: true }));
+    el('newGroup').value = group;
+  }
+  el('submitBtn').click();
+  await until(() => !sheetOpen() && listed(title), `"${title}" to be saved and listed`);
+}
+
+// Taps Check for updates and resolves the answer that replaces "Checking…".
+async function tapCheck(what) {
+  const note = el('updateNote');
+  const texts = [];
+  const seen = new MutationObserver(() => texts.push(note.textContent));
+  seen.observe(note, { childList: true, characterData: true, subtree: true });
+  el('updateBtn').click();
+  try {
+    await until(() => texts.includes('Checking…') && texts.at(-1) !== 'Checking…', `Check for updates to answer ${what}`);
+  } finally {
+    seen.disconnect();
+  }
+  return texts.at(-1);
+}
+
+async function run() {
+  // 1. The first session: the page opens from the network with no worker, and its own release's worker claims it.
+  let real = await serve('real');
+  frame.src = '/';
+  await until(() => version() && el('app'), 'the app to open for the first time');
+  check(version() === real.hash, `test arrangement: the frame opened ${version()}, not the real build (${real.hash})`);
+  check(win().performance.getEntriesByType('navigation')[0].workerStart === 0, 'test arrangement: the first page came from a worker');
+  adopt();
+  await until(async () => (await registration())?.active?.state === 'activated' && win().navigator.serviceWorker.controller, 'the first worker to claim the page');
+  await cachedOnly(real, 'the real build');
+
+  await addTodo('Buy milk', { group: 'Errands' });
+  await addTodo('Water plants');
+  await addTodo('Call mom', { due: 'tomorrow', repeat: 'daily' });
+  el('list').querySelector('.today .row [data-act="complete"][aria-label*="Buy milk"]').click();
+  el('list').querySelector('.upcoming summary').click();
+  await until(() => localStorage.getItem('planner:finished')?.includes('Buy milk') && localStorage.getItem('planner:upcomingOpen') === '1', 'the finished todo and the Upcoming setting to be saved');
+  hide(); // leaving puts the finished todo away, which is a save, so do it before recording
+  show();
+  await staysPut('on a hide with no release waiting');
+  before = await saved();
+  // Checking off a todo that doesn't repeat deletes it, so Buy milk is only in the finished snapshots.
+  check(['Water plants', 'Call mom', 'Errands'].every((text) => before.idb.includes(text)) && before.local.includes('Buy milk'), `test arrangement: something is missing from ${before.idb} or ${before.local}`);
+
+  // 2. The first update. A return finds it, and leaving with no dialog open applies it.
+  check(page.posted === 0, 'the first session told a worker to take over before there was a release');
+  const b = await serve('B');
+  check(b.hash !== real.hash, 'test arrangement: B and the real build have the same hash');
+  hide();
+  returnLater();
+  await waiting('B');
+  hide();
+  await opened(b.hash, 'the reload onto B after hiding');
+  await sameData('after the update to B');
+  await cachedOnly(b, 'B');
+
+  // 3. With the server gone, the app opens with its todos, and again. (A cached redirect already fails in step 2, whose
+  // reload is the first page to come from a cache.)
+  await down(true);
+  await reopen(b.hash, 'the first open offline');
+  await reopen(b.hash, 'the second open offline');
+  await sameData('after opening offline');
+  await down(false);
+
+  // 4. Issue 11: leaving with the sheet open doesn't reload, so what was typed is still there.
+  real = await serve('real');
+  hide();
+  returnLater();
+  await waiting('the real build');
+  el('addBtn').click();
+  await until(sheetOpen, 'the sheet over a waiting release');
+  el('todoText').textContent = 'Half-typed';
+  hide();
+  check(page.posted === 0, 'hiding with the sheet open told the waiting release to take over');
+  await staysPut('on a hide with the sheet open');
+  check(sheetOpen() && el('todoText').textContent === 'Half-typed', `after a hide with the sheet open it is ${sheetOpen() ? 'open' : 'closed'} with "${el('todoText').textContent}"`);
+  check(Boolean((await registration()).waiting), 'the real build took over under the open sheet');
+  show();
+  el('submitBtn').click();
+  await until(() => !sheetOpen() && listed('Half-typed'), 'the sheet to save and close');
+  before = await saved();
+  check(before.idb.includes('Half-typed'), 'the typed todo is not in IndexedDB');
+  check(samePage(), 'closing the sheet reloaded the page in view');
+  hide();
+  await opened(real.hash, 'the reload onto the real build after closing the sheet and hiding');
+  await sameData('after the update back to the real build');
+  await cachedOnly(real, 'the real build');
+
+  // 5. The takeover starts on a hide with no dialog, and the sheet opens before it lands. This can't race: the takeover
+  // reaches the page as a later task, and hiding and opening the sheet are one task.
+  await serve('B');
+  hide();
+  returnLater();
+  await waiting('B again');
+  let takenOver = false;
+  win().navigator.serviceWorker.addEventListener('controllerchange', () => { takenOver = true; }, { once: true });
+  hide();
+  el('addBtn').click();
+  check(sheetOpen() && !takenOver, 'test arrangement: the sheet did not open before the takeover');
+  el('todoText').textContent = 'Typed at the wrong moment';
+  await until(() => takenOver || !samePage(), 'B to take over behind the sheet');
+  await staysPut('when a takeover landed with the sheet open');
+  show();
+  hide();
+  await staysPut('on a later hide with the sheet still open');
+  check(sheetOpen() && el('todoText').textContent === 'Typed at the wrong moment', 'the sheet lost its text to a takeover');
+  show();
+  el('cancelBtn').click();
+  await until(() => !sheetOpen(), 'the sheet to close after Cancel');
+  check(samePage(), 'closing the sheet reloaded the page in view, after a takeover');
+  hide();
+  await opened(b.hash, 'the reload onto B at the next hide with the sheet closed');
+  await sameData('after the takeover behind the sheet');
+
+  // 6. Issue 14: Check for updates says so when it couldn't check, or when what it found can't install.
+  await down(true);
+  el('moreBtn').click();
+  await until(() => el('more').open, 'Options');
+  let answer = await tapCheck('offline');
+  check(answer === FAILED, `offline, Check for updates says "${answer}"`);
+  await down(false);
+  // Back to the real build with the same button, which doesn't wait for Options to close. (`bad` has the same files and
+  // hash as B, so it is only another release from here.)
+  await serve('real');
+  el('updateBtn').click();
+  await opened(real.hash, 'the reload onto the real build from Check for updates');
+  await sameData('after updating with the button');
+  await cachedOnly(real, 'the real build');
+
+  await serve('bad');
+  let tried = false;
+  (await registration()).addEventListener('updatefound', () => { tried = true; }, { once: true });
+  el('moreBtn').click();
+  await until(() => el('more').open, 'Options on the real build');
+  answer = await tapCheck('for a release that can\'t install');
+  check(answer === FAILED, `with a release that can't install, Check for updates says "${answer}"`);
+  check(tried, 'test arrangement: the bad release never started to install');
+  const reg = await registration();
+  check(!reg.waiting && !reg.installing, 'the bad release is installed');
+  await staysPut('after a failed update');
+  await down(true);
+  await reopen(real.hash, 'an offline open after a failed update');
+  await sameData('after a failed update');
+}
+
+try {
+  await run();
+} catch (err) {
+  failures.push(`stopped: ${err?.message}`);
+}
+window.__result = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS';
+document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
+</script>
