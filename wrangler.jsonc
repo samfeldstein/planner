@@ -1,0 +1,17 @@
+// The planner app on Cloudflare: static files from dist/, no Worker script.
+// The push Worker in push/ is a separate Worker with its own config.
+{
+  // The name is the address: https://<name>.<account subdomain>.workers.dev/
+  "name": "planner",
+  "compatibility_date": "2026-12-16",
+  // not_found_handling stays unset: a missing file must be a 404, never the page, or a phone would cache HTML as a script.
+  "assets": {
+    "directory": "./dist"
+  },
+  // The app has one address, its workers.dev one. Its data belongs to that origin, so a second address (a route, a
+  // custom domain, a version preview) would be a second, empty app. Moving it later is in RELEASE.md.
+  "workers_dev": true,
+  // Defaults to on when workers_dev is on. Off: a preview address would be another origin with its own storage.
+  "preview_urls": false,
+  "send_metrics": false
+}

@@ -43,7 +43,7 @@ async function run() {
   ]);
 
   const frame = document.getElementById('app');
-  frame.src = '../../src/index.html';
+  frame.src = '/';
   await new Promise((r) => { frame.onload = r; });
   const win = frame.contentWindow;
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
@@ -51,9 +51,9 @@ async function run() {
   const logError = win.console.error.bind(win.console);
   win.console.error = (...args) => { failures.push(`console.error: ${args.join(' ')}`); logError(...args); };
   const doc = frame.contentDocument;
-  const style = doc.createElement('style');
-  style.textContent = '* { transition: none !important; }';
-  doc.head.append(style);
+  const noMotion = new win.CSSStyleSheet(); // the app's CSP blocks a <style> element
+  noMotion.replaceSync('* { transition: none !important; }');
+  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, noMotion];
 
   const row = (id) => doc.querySelector(`.today .row[data-id="${id}"]`);
   if (!await until(() => row('a') && row('b') && row('c'), 'the three rows')) return;
@@ -326,7 +326,7 @@ async function run() {
   }
 
   // On an open row, a tap on an action gets through and closes the row. (The probe stops the click at the
-  // button, so nothing moves to tomorrow; today-view's handler is skipped, so close it here.)
+  // button, so nothing moves to tomorrow; Today.svelte's handler is skipped, so close it here.)
   await open('b');
   {
     let reached = false;

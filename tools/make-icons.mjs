@@ -1,6 +1,6 @@
 // Draws the app icon (a ring with a check, echoing the check button) straight to PNG with no
 // dependencies. Opaque on purpose: iOS fills transparent pixels with black.
-// Run: node tools/make-icons.mjs   (writes src/icons/)
+// Run: node tools/make-icons.mjs   (writes public/icons/)
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -84,7 +84,7 @@ export function png(size) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'icons');
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons');
   mkdirSync(dir, { recursive: true });
   for (const size of [180, 192, 512]) writeFileSync(join(dir, `${size}.png`), png(size));
   console.log('wrote 180, 192, 512');

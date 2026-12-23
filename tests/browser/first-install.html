@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A first install that fails is tried again</title>
+<pre id="out">running…</pre>
+<iframe id="app" style="width:400px;height:700px"></iframe>
+<script type="module">
+// A first install that fails is tried again: when the offline copy can't be downloaded the first time the app opens,
+// the browser throws the registration away, and the app registers again the next time it comes back into view, without
+// being closed first. And a newer release that arrives later in that first session starts at once, because the page has
+// no worker; the page must not notice.
+// Test build `bad` is release B with a file that never matches its hash, so its install always fails; B is the same
+// release, working, and the real build is the newer release (tools/browser-test.mjs makes and serves all three).
+// This page is in the worker's scope too, so it sees the same registration and caches as the frame.
+
+const failures = [];
+const check = (ok, what) => { if (!ok) failures.push(what); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 5000) {
+  const end = performance.now() + ms;
+  do {
+    const v = await fn();
+    if (v) return v;
+    await wait(20);
+  } while (performance.now() < end);
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const frame = document.getElementById('app');
+const win = () => frame.contentWindow;
+const el = (id) => frame.contentDocument?.getElementById(id);
+const version = () => frame.contentDocument?.querySelector('meta[name="planner-version"]')?.content;
+const registration = () => navigator.serviceWorker.getRegistration('/');
+
+async function control(query) {
+  const res = await fetch(`/__serve?${query}`, { method: 'POST' });
+  if (!res.ok) throw new Error(`/__serve?${query} answered ${res.status}`);
+  return res.json();
+}
+async function serve(build) {
+  const { version: hash } = await control(`build=${build}`);
+  const sw = await (await fetch('/sw.js', { cache: 'no-store' })).text();
+  if (!sw.includes(`'${hash}'`)) throw new Error(`test arrangement: /sw.js is not ${build}'s`);
+  const files = JSON.parse(sw.match(/const ASSETS = (\[[\s\S]*?\n\]);/)[1]).map(([path]) => new URL(path, `${location.origin}/`).href).sort();
+  return { hash, files };
+}
+
+// Leaving the app and coming back, which makes it check.
+function resume() {
+  const doc = frame.contentDocument;
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+  delete doc.visibilityState;
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+}
+// The cache a release's install opens first of all, so it is there once an install has started.
+const installStarted = (hash) => caches.has(`planner-${hash}`);
+
+async function run() {
+  // 1. The app opens for the first time while its offline copy can't be downloaded.
+  const bad = await serve('bad');
+  frame.src = '/';
+  await until(() => version() && el('app'), 'the app to open for the first time');
+  check(version() === bad.hash, `test arrangement: the frame opened ${version()}, not ${bad.hash}`);
+  const page = win();
+  let left = false;
+  page.navigation.addEventListener('navigate', () => { left = true; });
+  page.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
+  page.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
+  await until(() => installStarted(bad.hash), 'the first install to start');
+  await until(async () => !(await registration()), 'the browser to throw the failed registration away');
+
+  // 2. The download works now. Coming back to the app, in the same session, installs the offline copy.
+  const good = await serve('B');
+  check(good.hash === bad.hash, 'test arrangement: bad and B are different releases');
+  resume();
+  await until(async () => (await registration())?.active?.state === 'activated', 'the worker to install after a return');
+  const held = (await (await caches.open(`planner-${good.hash}`)).keys()).map((r) => r.url).sort();
+  check(held.join() === good.files.join(), `the cache holds ${held.join(' ')}, not ${good.files.join(' ')}`);
+  await wait(500);
+  check(!left && win() === page, 'the page left when its release was installed');
+
+  // 3. A newer release arrives, still in the first session. No worker controls the page, so the new one has nothing to
+  // wait for and becomes the active worker while the older release's page is open. The page stays as it is.
+  const next = await serve('real');
+  check(next.hash !== good.hash, 'test arrangement: the real build and B are the same release');
+  let found = false;
+  (await registration()).addEventListener('updatefound', () => { found = true; }, { once: true });
+  resume();
+  await until(async () => { const reg = await registration(); return found && !reg.installing && !reg.waiting && reg.active?.state === 'activated'; }, 'the newer release to install and start');
+  const newer = (await (await caches.open(`planner-${next.hash}`)).keys()).map((r) => r.url).sort();
+  check(newer.join() === next.files.join(), `the newer release's cache holds ${newer.length} of its ${next.files.length} files`);
+  await wait(500);
+  check(!left && win() === page, 'the page left when a newer release started');
+  check(version() === good.hash && el('app'), 'the page changed when a newer release started');
+  check(!win().navigator.serviceWorker.controller, 'the newer release took the page over');
+
+  // 4. So the next launch opens with no network, on the newer release.
+  frame.remove();
+  await control('down=1');
+  const again = document.createElement('iframe');
+  document.body.append(again);
+  again.src = '/';
+  await until(() => again.contentDocument?.querySelector('meta[name="planner-version"]')?.content && again.contentDocument.getElementById('app'), 'the app to open offline');
+  const opened = again.contentDocument.querySelector('meta[name="planner-version"]').content;
+  check(opened === next.hash, `the offline launch opened ${opened}, not the newer release ${next.hash}`);
+  await control('down=0');
+}
+
+try {
+  await run();
+} catch (err) {
+  failures.push(`stopped: ${err?.message}`);
+} finally {
+  await fetch('/__serve?down=0', { method: 'POST' }).catch(() => {});
+}
+window.__result = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS';
+document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
+</script>

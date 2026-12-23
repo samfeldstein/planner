@@ -1,0 +1,270 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An update never loses data</title>
+<pre id="out">running…</pre>
+<div id="phone"></div>
+<script type="module">
+// An update never loses data, and never changes the app while it is in use: a new release downloads beside the running
+// one and waits, the page never reloads or switches, and the release starts the next time the app is launched fresh.
+// After each release that starts, and after one that fails, the app is opened with the server gone.
+// The app runs in a frame. Removing the frame stands for the app being closed for good, and a new frame for a fresh
+// launch. It is only the page going away: the browser and its worker store stay up, so this shows nothing about what
+// survives iOS ending the whole app (RELEASE.md says what isn't checked on a phone). The runner's test builds are the
+// releases: the real build and B take turns being the newer one.
+// This page is in the worker's scope too, so it sees the same registration, caches and storage as the frame, but no
+// worker ever controls it (none claims a page), so it never keeps an old release alive.
+// A wait that runs out stops the test, since the later steps build on it. (Two don't: a cache that never fills, and
+// step 7's arrangement check, which are recorded as failures and carry on.)
+
+const failures = [];
+const check = (ok, what) => { if (!ok) failures.push(what); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 5000) {
+  const end = performance.now() + ms;
+  do {
+    const v = await fn();
+    if (v) return v;
+    await wait(20);
+  } while (performance.now() < end);
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+// The frame, and the page in it.
+let frame = null;
+let page = null;
+const win = () => frame.contentWindow;
+const el = (id) => frame.contentDocument?.getElementById(id);
+const version = () => frame.contentDocument?.querySelector('meta[name="planner-version"]')?.content;
+const listed = (title) => Boolean(el('list')?.checkVisibility() && [...el('list').querySelectorAll('.row')].some((r) => r.textContent.includes(title)));
+const samePage = () => win().__page === page && !page.left;
+
+// A fresh launch. It must open the release named, with the app drawn, and from then on that page must never leave: any
+// navigation of the frame is a failure, and so is any message to a worker.
+async function launch(hash, what) {
+  frame = document.createElement('iframe');
+  frame.style.cssText = 'width:400px;height:700px';
+  frame.src = '/';
+  document.getElementById('phone').append(frame);
+  await until(() => version() && el('app'), `the app to open on ${what}`);
+  check(version() === hash, `${what}: it opened ${version()}, not ${hash}`);
+  const mine = { left: false, posted: 0 };
+  page = mine;
+  const w = win();
+  w.__page = mine;
+  w.addEventListener('error', (e) => failures.push(`${what}: page error: ${e.message}`));
+  w.addEventListener('unhandledrejection', (e) => failures.push(`${what}: unhandled rejection: ${e.reason}`));
+  w.navigation.addEventListener('navigate', (e) => { mine.left = true; failures.push(`${what}: the page navigated (${e.navigationType}) by itself`); });
+  const post = w.ServiceWorker.prototype.postMessage;
+  w.ServiceWorker.prototype.postMessage = function (...args) { mine.posted += 1; failures.push(`${what}: the page sent a worker ${JSON.stringify(args[0])}`); return post.apply(this, args); };
+  if (before) await until(() => listed('Water plants') && listed('Call mom'), `the todos to show on ${what}`);
+}
+// The app is closed for good. Nothing of the page is left, so a waiting release can start.
+async function close() {
+  frame.remove();
+  frame = null;
+  await wait(50);
+}
+// The page is still there, unchanged, half a second on.
+async function staysPut(what) {
+  const end = performance.now() + 500;
+  while (performance.now() < end) {
+    if (!samePage()) throw new Error(`the page changed ${what}`);
+    await wait(20);
+  }
+}
+// Leaving the app and coming back, which makes it check for a release.
+function resume() {
+  const doc = frame.contentDocument;
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+  delete doc.visibilityState;
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+}
+
+// The runner. files is what the served release's sw.js says a phone caches.
+async function control(query) {
+  const res = await fetch(`/__serve?${query}`, { method: 'POST' });
+  if (!res.ok) throw new Error(`/__serve?${query} answered ${res.status}`);
+  return res.json();
+}
+async function serve(build) {
+  const { version: hash } = await control(`build=${build}`);
+  const sw = await (await fetch('/sw.js', { cache: 'no-store' })).text();
+  if (!sw.includes(`'${hash}'`)) throw new Error(`test arrangement: /sw.js is not ${build}'s`);
+  const files = JSON.parse(sw.match(/const ASSETS = (\[[\s\S]*?\n\]);/)[1]).map(([path]) => new URL(path, `${location.origin}/`).href).sort();
+  return { hash, files };
+}
+async function down(yes) {
+  await control(`down=${yes ? 1 : 0}`);
+  const { status } = await fetch(`/css/app.css?${Math.random()}`);
+  if ((status === 503) !== yes) throw new Error(`test arrangement: with down=${yes ? 1 : 0} the server answers ${status}`);
+}
+
+const registration = () => navigator.serviceWorker.getRegistration('/');
+// The release's cache holds every file its sw.js lists.
+async function cached({ hash, files }, what) {
+  const held = async () => (await caches.has(`planner-${hash}`) ? (await (await caches.open(`planner-${hash}`)).keys()).map((r) => r.url).sort() : []);
+  await until(async () => (await held()).length >= files.length, `${what}'s cache to fill`).catch(() => {});
+  check((await held()).join() === files.join(), `${what}'s cache holds ${(await held()).length} of its ${files.length} files`);
+}
+// Waits for a release to finish downloading and wait, with the page unchanged.
+async function waiting(what) {
+  await until(async () => { const reg = await registration(); return reg?.waiting && !reg.installing; }, `${what} to download and wait`, 8000);
+  check(samePage(), `${what} changed the page as it arrived`);
+}
+// Closes the app, with the server gone, and launches it: it must open on the release named with its todos.
+async function opensOffline(hash, what) {
+  await close();
+  await down(true);
+  await launch(hash, `${what}, offline`);
+  await sameData(`${what}, offline`);
+  check(win().performance.getEntriesByType('navigation')[0].workerStart > 0, `${what}, offline: the page did not come from a worker`);
+  await down(false);
+}
+
+// Everything the app has saved, as text: each IndexedDB store's keys and records, and localStorage.
+async function saved() {
+  const db = await new Promise((resolve, reject) => {
+    const r = indexedDB.open('planner');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  try {
+    const stores = {};
+    const tx = db.transaction([...db.objectStoreNames]);
+    const read = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    await Promise.all([...db.objectStoreNames].map(async (name) => {
+      const [keys, values] = await Promise.all([read(tx.objectStore(name).getAllKeys()), read(tx.objectStore(name).getAll())]);
+      stores[name] = { keys, values };
+    }));
+    return {
+      idb: JSON.stringify([db.version, Object.entries(stores).sort()]),
+      local: JSON.stringify(Object.entries(localStorage).sort()),
+    };
+  } finally {
+    db.close();
+  }
+}
+let before;
+async function sameData(when) {
+  const now = await saved();
+  check(now.idb === before.idb, `${when}, IndexedDB holds ${now.idb}, not ${before.idb}`);
+  check(now.local === before.local, `${when}, localStorage holds ${now.local}, not ${before.local}`);
+}
+
+const sheetOpen = () => Boolean(el('sheet')?.open);
+async function addTodo(title, { due = 'today', repeat = 'never', group } = {}) {
+  el('addBtn').click();
+  await until(sheetOpen, `the sheet for "${title}"`);
+  el('todoText').textContent = title;
+  el('sheet').querySelector(`input[name="due"][value="${due}"]`).click();
+  el('sheet').querySelector(`input[name="repeat"][value="${repeat}"]`).click();
+  if (group) {
+    el('group').value = '__new__';
+    el('group').dispatchEvent(new (win().Event)('change', { bubbles: true }));
+    el('newGroup').value = group;
+  }
+  el('submitBtn').click();
+  await until(() => !sheetOpen() && listed(title), `"${title}" to be saved and listed`);
+}
+
+async function run() {
+  // 1. The first launch: the page comes from the network, and its worker installs without touching it.
+  const real = await serve('real');
+  await launch(real.hash, 'the first launch');
+  check(win().performance.getEntriesByType('navigation')[0].workerStart === 0, 'test arrangement: the first page came from a worker');
+  await until(async () => (await registration())?.active?.state === 'activated', 'the first worker to be active');
+  await cached(real, 'the real build');
+  check(!win().navigator.serviceWorker.controller, 'the first worker took over the page that installed it');
+
+  await addTodo('Buy milk', { group: 'Errands' });
+  await addTodo('Water plants');
+  await addTodo('Call mom', { due: 'tomorrow', repeat: 'daily' });
+  el('list').querySelector('.today .row [data-act="complete"][aria-label*="Buy milk"]').click();
+  el('list').querySelector('.upcoming summary').click();
+  await until(() => localStorage.getItem('planner:finished')?.includes('Buy milk') && localStorage.getItem('planner:upcomingOpen') === '1', 'the finished todo and the Upcoming setting to be saved');
+  resume(); // leaving puts the finished todo away, which is a save, so do it before recording
+  await staysPut('on a return with no release to find');
+  before = await saved();
+  // Checking off a todo that doesn't repeat deletes it, so Buy milk is only in the finished snapshots.
+  check(['Water plants', 'Call mom', 'Errands'].every((text) => before.idb.includes(text)) && before.local.includes('Buy milk'), `test arrangement: something is missing from ${before.idb} or ${before.local}`);
+
+  // 2. Closed and opened with the server gone: the second launch already runs from the worker.
+  await opensOffline(real.hash, 'the second launch');
+
+  // 3. Issue 11: a release that arrives while a todo is being typed changes nothing. It downloads and waits.
+  const b = await serve('B');
+  check(b.hash !== real.hash, 'test arrangement: B and the real build have the same hash');
+  el('addBtn').click();
+  await until(sheetOpen, 'the sheet');
+  el('todoText').textContent = 'Typed while a release arrived';
+  resume();
+  await waiting('B');
+  await cached(b, 'B');
+  resume();
+  await staysPut('with B waiting, across a leave and a return');
+  check(version() === real.hash, 'the page changed release while in use');
+  check(sheetOpen() && el('todoText').textContent === 'Typed while a release arrived', 'the sheet lost its text when a release arrived');
+  el('cancelBtn').click();
+  await until(() => !sheetOpen(), 'the sheet to close after Cancel');
+  resume();
+  await staysPut('with B waiting and nothing open');
+  await sameData('with B waiting');
+
+  // 4. The next fresh launch is on B, with the same data, and it opens offline.
+  await close();
+  await launch(b.hash, 'the launch after B arrived');
+  await sameData('after the update to B');
+  await opensOffline(b.hash, 'B');
+
+  // 5. A release that can't install changes nothing, now or at the next launch. (`bad` is B with a file that never
+  // matches its hash.)
+  await serve('bad');
+  let tried = false;
+  (await registration()).addEventListener('updatefound', () => { tried = true; }, { once: true });
+  resume();
+  await until(async () => tried && !(await registration()).installing, 'the bad release to try and fail');
+  check(!(await registration()).waiting, 'the bad release is installed');
+  await staysPut('after a failed install');
+  await opensOffline(b.hash, 'B after a failed install');
+
+  // 6. A rollback is a release like any other: found, downloaded, started at the next launch.
+  await serve('real');
+  resume();
+  await waiting('the rollback');
+  await opensOffline(real.hash, 'the launch after the rollback');
+
+  // 7. Two releases close together. B has downloaded and waits; the app is closed while the one after it (the real
+  // build again) is still downloading, so B starts in the middle of that download. Both must end with every file:
+  // a worker that deletes other caches as it starts once emptied the one being filled.
+  await serve('B');
+  resume();
+  await waiting('B, before the next release');
+  await serve('real');
+  await control('slow=1500');
+  resume();
+  await until(async () => (await registration()).installing, 'the next release to start downloading');
+  await close();
+  await until(async () => { const reg = await registration(); return reg.active?.state === 'activated' && !reg.waiting && reg.installing; }, 'B to start while the next release downloads').catch(() => failures.push('test arrangement: B did not start while the next release was still downloading'));
+  await until(async () => !(await registration()).installing, 'the next release to finish downloading', 8000);
+  await control('slow=0');
+  await cached(real, 'the release that was downloading');
+  await cached(b, 'B, which started meanwhile');
+  await until(async () => { const reg = await registration(); return !reg.waiting && reg.active?.state === 'activated'; }, 'the last release to start, with the app closed');
+  await down(true);
+  await launch(real.hash, 'the launch after two releases, offline');
+  await sameData('after two releases');
+  await down(false);
+}
+
+try {
+  await run();
+} catch (err) {
+  failures.push(`stopped: ${err?.message}`);
+} finally {
+  await fetch('/__serve?down=0&slow=0', { method: 'POST' }).catch(() => {});
+}
+window.__result = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS';
+document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
+</script>

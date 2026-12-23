@@ -5,7 +5,7 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // 1. After a store change the badge feature rewrites the 31-day forecast in the "badge-counts" cache and
-//    sets the Home Screen badge. With no PUSH_URL yet, the Badge block in Options stays hidden.
+//    sets the Home Screen badge. While badge.js has no PUSH_URL, the Badge block in Options stays hidden.
 // 2. The Badge block's states (off, on, denied, error, off again) with a stubbed pushManager and Worker.
 import { createIdbAdapter } from '../../src/js/data/db.js';
 import { todayLocal } from '../../src/js/core/date.js';
@@ -39,7 +39,7 @@ async function run() {
   await adapter.commit([todo('a', 'Buy milk'), todo('b', 'Call mom')]);
 
   const frame = document.getElementById('app');
-  frame.src = '../../src/index.html';
+  frame.src = '/';
   await new Promise((r) => { frame.onload = r; });
   const win = frame.contentWindow;
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
@@ -48,9 +48,9 @@ async function run() {
   const $ = (id) => doc.getElementById(id);
 
   // 1. The forecast follows the store.
-  // The cache key is resolved against the page, which is src/index.html here, so ask for the same URL.
+  // The cache key is resolved against the page, which is / here, so ask for the same URL.
   const cache = await caches.open('badge-counts');
-  const key = new URL('../../src/badge-counts.json', location.href).href;
+  const key = new URL('/badge-counts.json', location.href).href;
   const read = async () => { const r = await cache.match(key); return r ? r.json() : null; };
   const first = await until(read, 'the first forecast');
   if (!first) return;

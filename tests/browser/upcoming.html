@@ -27,7 +27,7 @@ const frame = document.getElementById('app');
 let doc;
 async function load() {
   const loaded = new Promise((r) => { frame.onload = r; });
-  frame.src = `../../src/index.html?${Math.random()}`;
+  frame.src = `/?${Math.random()}`;
   await loaded;
   const win = frame.contentWindow;
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
