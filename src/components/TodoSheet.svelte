@@ -10,6 +10,7 @@
   import { addDays, thisWeekend, weekday } from '../js/core/date.js';
   import { editPatch, presetRule, repeatChoice } from '../js/core/edit.js';
   import { findGroupByName, sortGroups } from '../js/core/model.js';
+  import { effectiveDue } from '../js/core/recur.js';
   import { WEEK_ORDER, shortDate, weekdayName } from '../js/ui/format.js';
   import * as keyboardFit from '../js/ui/keyboard-fit.js';
 
@@ -22,7 +23,13 @@
   let form;
   let titleEl;
   let fields; // the form's controls, by id
-  let editing = null; // the todo being edited, or a draft with no id for a new one
+  // The todo being edited, or a draft with no id for a new one. A copy, not the store's record: its due is the date the
+  // list shows (a missed daily reads as today), so the sheet opens on that date and a save compares against it.
+  let editing = null;
+  // Whether the ticked weekdays are the user's or the todo's own. While they aren't, the sheet ticks the due date's
+  // weekday itself and that tick follows the date. One rule sets it, so a tap that leaves a box ticked changes only
+  // that box: see open and onFormChange. (Two finer rules were tried and each got some order of taps wrong.)
+  let daysTouched = false;
 
   let isNew = $state(false);
   let dateText = $state('Date…');
@@ -62,10 +69,9 @@
 
   function refreshRepeat() {
     repeat = radio('repeat');
-    if (repeat === 'weekly' && !weekdayBoxes().some((b) => b.checked)) {
-      const box = weekdayBoxes().find((b) => Number(b.value) === weekday(dueValue()));
-      if (box) box.checked = true;
-    }
+    if (repeat !== 'weekly' || daysTouched) return;
+    const day = weekday(dueValue());
+    for (const b of weekdayBoxes()) b.checked = Number(b.value) === day;
   }
 
   // Every error reset also clears the group name field's invalid mark (set only for "Name the group."). Always a new
@@ -80,10 +86,12 @@
   }
 
   // iOS opens the keyboard only for a focus() inside the tap's own handler, so all of this stays synchronous.
-  function open(todo, { focus = false } = {}) {
+  function open(stored, { focus = false } = {}) {
+    const today = clock.today();
+    const todo = { ...stored, due: effectiveDue(stored, today) };
     editing = todo;
     isNew = !todo.id;
-    const today = clock.today();
+    daysTouched = Boolean(todo.recur?.weekdays?.length);
     form.reset();
     showError('');
     fields.newGroup.value = '';
@@ -179,15 +187,15 @@
   // Return, but not Safari's Enter that ends a composition (keyCode 229).
   const isReturn = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
 
-  // The div has no implicit submit, so Return does it.
-  function onTitleKey(e) {
-    if (isReturn(e)) { e.preventDefault(); form.requestSubmit(); }
-  }
-
-  // Return closes the keyboard and leaves the sheet open, so the date and the rest can still be set; Save saves.
-  // Focus goes to the sheet itself, not the body, so a keyboard or VoiceOver user keeps their place.
-  function onGroupNameKey(e) {
-    if (isReturn(e)) { e.preventDefault(); sheet.focus({ preventScroll: true }); }
+  // Return (the keyboard's check mark) in the todo's name or a new group's name closes the keyboard and leaves the
+  // sheet open, so the date and the rest can be set without the keyboard in the way; Save or Done saves. Focus goes to
+  // the sheet itself, not the body, so it stays inside the sheet for a keyboard or VoiceOver user. The name is an
+  // editable div, which can keep its caret (and with it the keyboard) after focus has left, so the selection goes too.
+  function onReturnKey(e) {
+    if (!isReturn(e)) return;
+    e.preventDefault();
+    sheet.focus({ preventScroll: true });
+    getSelection()?.removeAllRanges();
   }
 
   function onGroupChange() {
@@ -198,6 +206,9 @@
   }
 
   function onFormChange(e) {
+    // After a tap that leaves a box ticked, every ticked day is the user's, the sheet's earlier tick included. With
+    // the last one unticked none is, so the sheet ticks the date's weekday again; that goes for a todo's saved day too.
+    if (e.target.name === 'weekday') daysTouched = weekdayBoxes().some((b) => b.checked);
     if (e.target.name === 'due' || e.target.name === 'repeat' || e.target.name === 'weekday') refreshRepeat();
   }
 
@@ -268,7 +279,7 @@
       <div bind:this={titleEl} id="todoText" class="todo-text" contenteditable="plaintext-only" role="textbox" aria-label="Todo"
            data-placeholder="What needs doing?" spellcheck="false" autocorrect="off"
            autocapitalize="sentences" enterkeyhint="done"
-           oninput={() => showError('')} onkeydown={onTitleKey}></div>
+           oninput={() => showError('')} onkeydown={onReturnKey}></div>
     </section>
 
     <section>
@@ -328,7 +339,7 @@
       <input id="newGroup" type="text" aria-label="New group name" placeholder="Group name" autocomplete="off" maxlength="40" enterkeyhint="done"
              hidden={!namingGroup} aria-invalid={error.onGroupName ? 'true' : undefined}
              aria-describedby={error.onGroupName ? 'formError' : undefined}
-             oninput={() => showError('')} onkeydown={onGroupNameKey}>
+             oninput={() => showError('')} onkeydown={onReturnKey}>
     </section>
 
     <section>

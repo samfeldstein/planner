@@ -5,7 +5,7 @@
   through until the app is left, and tapping it again undoes it. Swipe it right (or right-click, or tab to them) to show
   Tomorrow, Skip (recurring only), and Edit in the row; the swipe lives in js/ui/row-swipe.js.
   Leaving the app (hidden or pagehide), or launching it, puts the todos checked off so far away: they leave the list for
-  good, though the header still counts them as done today.
+  good, though the header still counts them as done today. Importing a backup forgets the day's check-offs altogether.
   Below the list, a collapsed Upcoming list shows later todos by day; tapping one opens the edit sheet. Options, List,
   Show Upcoming (on unless turned off, per device) leaves it out.
 
@@ -26,8 +26,8 @@
   const { store, clock } = $props();
 
   // Checked-off todos leave the store's due list (or move on), so today's finished ones are kept
-  // here as pre-completion snapshots until the day rolls over: struck through in place, or, once
-  // put away (see core/finished.js), hidden but still counted.
+  // here as pre-completion snapshots until the day rolls over or a backup is imported: struck
+  // through in place, or, once put away (see core/finished.js), hidden but still counted.
   let finished = new Map();
   let away = new Set();
   let finishedDay = null;
@@ -294,7 +294,12 @@
     });
 
     rowSwipe.init({ list });
-    store.on((e) => { if (e.type !== 'backup') render(); });
+    store.on((e) => {
+      // An import replaces every todo, so today's check-offs go with the old ones: a struck row left behind could put
+      // back a todo the backup doesn't have, and one the backup has would be drawn as done.
+      if (e.type === 'import') { finished.clear(); away.clear(); saveFinished(); }
+      if (e.type !== 'backup') render();
+    });
     // A day change is never the user's doing, so its render doesn't scroll. On a return across midnight it runs
     // before the return's own render (the clock listens first), with focus perhaps still on a row.
     clock.on(() => render('day'));
