@@ -132,11 +132,11 @@ test('the new app\'s address gets CORS headers on every reply, and so does the o
   const env = await makeEnv();
   const allowed = async (req) => (await worker.fetch(req, env)).headers.get('access-control-allow-origin');
   const preflight = (origin) => new Request('https://w.test/subscribe', { method: 'OPTIONS', headers: { origin } });
-  for (const origin of ['https://planner.samfeldstein.com', 'https://samfeldstein.github.io', 'http://localhost:8766']) {
+  for (const origin of ['https://planner.samfeldstein.workers.dev', 'https://samfeldstein.github.io', 'http://localhost:8766']) {
     assert.equal(await allowed(preflight(origin)), origin);
     assert.equal(await allowed(post('/subscribe', body(), { origin })), origin);
   }
-  for (const origin of ['http://planner.samfeldstein.com', 'https://samfeldstein.com', 'https://planner.samfeldstein.com.evil.example']) {
+  for (const origin of ['http://planner.samfeldstein.workers.dev', 'https://samfeldstein.workers.dev', 'https://planner-push.samfeldstein.workers.dev', 'https://planner.samfeldstein.workers.dev.evil.example']) {
     assert.equal(await allowed(preflight(origin)), null, origin);
   }
 });

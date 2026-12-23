@@ -51,6 +51,8 @@ for (const f of files) check(f === 'sw.js' || listed.has(f), `not in sw.js's lis
 const csp = html.match(/<meta http-equiv="content-security-policy" content="([^"]*)"/i)?.[1] ?? '';
 const directives = new Map(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...sources]) => [name, sources]));
 check(csp, 'the page has no Content Security Policy');
+// A workers.dev address is public: keep the app out of search results.
+check(/<meta name="robots" content="noindex">/.test(html), 'the page has no <meta name="robots" content="noindex">');
 check(!csp.includes("'unsafe-inline'"), "the Content Security Policy has 'unsafe-inline'");
 for (const name of ['default-src', 'script-src', 'style-src']) check(directives.get(name)?.includes("'self'"), `the Content Security Policy has no ${name} 'self'`);
 check(directives.get('connect-src')?.includes(new URL(PUSH_URL).origin), `the Content Security Policy's connect-src does not name ${new URL(PUSH_URL).origin}`);
@@ -66,6 +68,10 @@ try {
   check(resolve(root, config.assets?.directory ?? '') === join(root, 'dist'), `wrangler.jsonc serves ${config.assets?.directory}, not ./dist`);
   check(!config.main, 'wrangler.jsonc has a script');
   check(config.assets?.not_found_handling === undefined, 'wrangler.jsonc sets not_found_handling: a missing file must be a 404');
+  // One address only: a second one (a route, a version preview) would be a second origin with its own empty storage.
+  check(config.workers_dev === true, 'wrangler.jsonc must set workers_dev: true (the app lives on its workers.dev address)');
+  check(config.preview_urls === false, 'wrangler.jsonc must set preview_urls: false (it defaults to on with workers_dev)');
+  check(config.routes === undefined && config.route === undefined, 'wrangler.jsonc has a route: a second address is a second, empty app');
 } catch (err) {
   problems.push(`can't read wrangler.jsonc: ${err.message}`);
 }

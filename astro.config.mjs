@@ -3,7 +3,6 @@ import { defineConfig } from 'astro/config';
 import stampRelease from './tools/stamp.mjs';
 
 export default defineConfig({
-  site: 'https://planner.samfeldstein.com',
   output: 'static',
   outDir: './dist',
   build: { assets: 'assets' },

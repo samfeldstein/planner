@@ -27,7 +27,7 @@ Run these from the `push/` folder. Run `npm install` at the top of the repo firs
 
 The Worker sends CORS headers only to the addresses in `ORIGINS` in `index.js`, so a page anywhere else can't read its replies or subscribe:
 
-- `https://planner.samfeldstein.com`: the app.
+- `https://planner.samfeldstein.workers.dev`: the app.
 - `https://samfeldstein.github.io`: the old GitHub Pages app. It stays while that app is in use, so its badge can still be turned on and off. Remove it once the old app is gone.
 - `http://localhost:8766`: the dev server.
 

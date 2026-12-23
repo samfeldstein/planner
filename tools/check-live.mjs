@@ -7,7 +7,9 @@ import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const LIVE = 'https://planner.samfeldstein.com/';
+const LIVE = 'https://planner.samfeldstein.workers.dev/';
+// Cloudflare's Browser Integrity Check runs on workers.dev and can refuse a client with no clear User-Agent.
+const USER_AGENT = 'planner-check-live/1.0';
 const TIMEOUT = 15000;
 const MISSING = 'no-such-file-check-live.js';
 
@@ -45,7 +47,7 @@ export async function checkSite(address, fetcher = fetch) {
   const base = new URL('/', address);
   const results = [];
   const get = async (url) => {
-    const res = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT) });
+    const res = await fetcher(url, { redirect: 'manual', headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT) });
     return { status: res.status, location: res.headers.get('location'), cache: res.headers.get('cache-control'), bytes: Buffer.from(await res.arrayBuffer()) };
   };
   // `run` returns [level, detail]; a throw is a failure, and the checks after it still run.

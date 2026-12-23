@@ -2,7 +2,7 @@
 
 An iPhone PWA for todos: installable, offline, no accounts, and nothing loaded from other hosts. Data lives in the browser (IndexedDB); export and import are plain JSON. The one optional server piece is a small push Worker (`push/`) for the daily badge and notification.
 
-Live: https://planner.samfeldstein.com/
+Live: https://planner.samfeldstein.workers.dev/
 
 It is built with Astro and Svelte into static files, served by a Cloudflare Worker with no script. The dependencies are all dev dependencies: `astro`, `svelte`, `@astrojs/svelte`, and `wrangler`.
 
@@ -15,7 +15,7 @@ It is built with Astro and Svelte into static files, served by a Cloudflare Work
 | `src/js/` | Plain ES modules: dates and repeats (`core/`), storage and backup (`data/`), and the rest of the app |
 | `public/` | Copied into the build as is: CSS, fonts, icons, the manifest, and the service worker (`sw.js`) |
 | `astro.config.mjs` | Build settings and the page's Content Security Policy (CSP) |
-| `wrangler.jsonc` | The Cloudflare Worker `planner` that serves `dist/` |
+| `wrangler.jsonc` | The Cloudflare Worker `planner` that serves `dist/` at its workers.dev address |
 | `dist/` | The built app (generated, not committed) |
 | `push/` | The optional push Worker for the daily badge (see `push/README.md`) |
 | `tests/` | Node's built-in test runner; `tests/browser/` holds the pages run in headless Chrome |

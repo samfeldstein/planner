@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runMode } from '../src/js/env.js';
 
-const LIVE = 'planner.samfeldstein.com';
+const LIVE = 'planner.example.workers.dev';
 const LOCAL = ['localhost', '127.0.0.1', '192.168.1.20'];
 
 test('a public address without a secure context is insecure, installed or not', () => {

@@ -1,6 +1,6 @@
 # Release
 
-One repo. A merge to `main` is a release: Cloudflare Workers Builds builds it and deploys it to https://planner.samfeldstein.com/. Nothing is deployed by hand, and there is no release command.
+One repo. A merge to `main` is a release: Cloudflare Workers Builds builds it and deploys it to https://planner.samfeldstein.workers.dev/. Nothing is deployed by hand, and there is no release command.
 
 ## Every release
 
@@ -48,7 +48,7 @@ On the phone:
 1. In the old app, open Options. If the badge is on, turn it off, or both apps will send the morning notification.
 2. Still in Options, tap Back up and save the file.
 3. Move the old app's icon to another Home Screen page. Both apps have the same name and icon.
-4. Open https://planner.samfeldstein.com/ in Safari, tap Share, and choose Add to Home Screen.
+4. Open https://planner.samfeldstein.workers.dev/ in Safari, tap Share, and choose Add to Home Screen.
 5. Open the new app from the Home Screen. Tap Options, then Import backup, and choose the file.
 6. Check the todos and groups against the old app.
 7. Turn the badge on in the new app's Options. The push Worker must have been deployed with the new address first (`push/README.md`).
@@ -59,6 +59,18 @@ What doesn't come across:
 - Today's checked-off todos. The "n of m" count restarts that day.
 - The Show Upcoming setting.
 - The badge. It has to be turned on again (step 7).
+
+## Moving to a custom domain later
+
+The app's address is its workers.dev one: the Worker's name plus the account's subdomain. The todos belong to that address, so a new address is a new, empty app, and moving means the same steps as above: back up, add the new address to the Home Screen, import, turn the badge on again.
+
+Before a move to a name on `samfeldstein.com`:
+
+1. Narrow the zone's redirect rule "To samfeldstein.xyz". It matches every hostname in the zone, so it would send the planner's hostname to the personal site.
+2. Add the custom domain to `wrangler.jsonc` and change the two checks in `tools/check-build.mjs` that hold the app to one address. Keep the workers.dev address working until the phone has moved.
+3. Add the new origin to `ORIGINS` in `push/index.js`, deploy the push Worker, and change the default address in `tools/check-live.mjs`.
+
+Those are the only places the address is written, apart from the docs. The page asks search engines not to list it (`<meta name="robots" content="noindex">` in `src/pages/index.astro`); take that out if the app goes public.
 
 ## Rules
 

@@ -4,7 +4,7 @@
 
 import { MAX_SUBS, audienceOf, classify, configProblem, corsHeaders, isDue, makeJwt, parseSubscribe, remove, upsert, vapidHeader } from './lib.js';
 
-const ORIGINS = ['https://planner.samfeldstein.com', 'https://samfeldstein.github.io', 'http://localhost:8766'];
+const ORIGINS = ['https://planner.samfeldstein.workers.dev', 'https://samfeldstein.github.io', 'http://localhost:8766'];
 const MAX_BODY = 4096;
 const TTL = 43200;
 
