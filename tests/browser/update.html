@@ -101,9 +101,15 @@ async function down(yes) {
 }
 
 const registration = () => navigator.serviceWorker.getRegistration('/');
+const cacheOf = (hash) => `planner2-${hash}`;
+// Old releases' caches are cleared at a launch, by the release that launch goes to.
+const cleared = ({ hash }, what) => until(async () => !(await caches.has(cacheOf(hash))), `${what}'s cache to be cleared`);
+// Two caches that are nobody's to clear: one from a release before caches were cleared, and the badge's.
+const OTHERS = ['planner-0123456789', 'badge-counts'];
+const KEEP = `${location.origin}/__kept`;
 // The release's cache holds every file its sw.js lists.
 async function cached({ hash, files }, what) {
-  const held = async () => (await caches.has(`planner-${hash}`) ? (await (await caches.open(`planner-${hash}`)).keys()).map((r) => r.url).sort() : []);
+  const held = async () => (await caches.has(cacheOf(hash)) ? (await (await caches.open(cacheOf(hash))).keys()).map((r) => r.url).sort() : []);
   await until(async () => (await held()).length >= files.length, `${what}'s cache to fill`).catch(() => {});
   check((await held()).join() === files.join(), `${what}'s cache holds ${(await held()).length} of its ${files.length} files`);
 }
@@ -169,6 +175,8 @@ async function addTodo(title, { due = 'today', repeat = 'never', group } = {}) {
 }
 
 async function run() {
+  for (const name of OTHERS) await (await caches.open(name)).put(KEEP, new Response('kept'));
+
   // 1. The first launch: the page comes from the network, and its worker installs without touching it.
   const real = await serve('real');
   await launch(real.hash, 'the first launch');
@@ -210,11 +218,22 @@ async function run() {
   resume();
   await staysPut('with B waiting and nothing open');
   await sameData('with B waiting');
+  // A second window is a launch too, and it goes to the running release, which must leave the waiting one's cache be.
+  const second = document.createElement('iframe');
+  second.src = '/';
+  document.getElementById('phone').append(second);
+  await until(() => second.contentDocument?.getElementById('app'), 'a second window to open');
+  await wait(400); // the clearing runs beside the page's answer
+  second.remove();
+  await cached(b, 'B, waiting, after another launch');
+  await cached(real, 'the real build, running, after another launch');
 
   // 4. The next fresh launch is on B, with the same data, and it opens offline.
   await close();
   await launch(b.hash, 'the launch after B arrived');
   await sameData('after the update to B');
+  await cleared(real, 'the release before B');
+  await cached(b, 'B, now running');
   await opensOffline(b.hash, 'B');
 
   // 5. A release that can't install changes nothing, now or at the next launch. (`bad` is B with a file that never
@@ -233,6 +252,8 @@ async function run() {
   resume();
   await waiting('the rollback');
   await opensOffline(real.hash, 'the launch after the rollback');
+  await cleared(b, 'B, rolled back from');
+  await cached(real, 'the real build, rolled back to');
 
   // 7. Two releases close together. B has downloaded and waits; the app is closed while the one after it (the real
   // build again) is still downloading, so B starts in the middle of that download. Both must end with every file:
@@ -255,6 +276,9 @@ async function run() {
   await launch(real.hash, 'the launch after two releases, offline');
   await sameData('after two releases');
   await down(false);
+  await until(async () => (await caches.keys()).filter((name) => name.startsWith('planner2-')).join() === cacheOf(real.hash), 'only the running release to keep a cache');
+  await cached(real, 'the last release');
+  for (const name of OTHERS) check(await (await caches.open(name)).match(KEEP), `the ${name} cache lost what was in it`);
 }
 
 try {

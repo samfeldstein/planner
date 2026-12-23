@@ -6,10 +6,17 @@
 // tools/stamp.mjs stamps VERSION (a hash of the release's files and of this one) and ASSETS, so every release that
 // changes any of them changes this file's bytes and installs a fresh cache. Unstamped (dev), ASSETS is empty and this
 // worker does nothing.
+// Old releases' caches are cleared at a launch (tidy, below), never when a worker installs or starts.
 
 const VERSION = '__VERSION__';
 const ASSETS = [/*__ASSETS__*/]; // [path, SHA-256] pairs; the page is './', because Cloudflare redirects index.html
-const CACHE = `planner-${VERSION}`;
+// A release cache. The prefix is planner2- since the release that began clearing old ones: every cache with it was
+// filled under LOCK, and tidy clears only those. Releases before that filled planner-<hash> with no lock, so those
+// caches are left alone (after a rollback to one of them, nothing would keep tidy off the cache it was filling).
+const PREFIX = 'planner2-';
+const CACHE = `${PREFIX}${VERSION}`;
+// Held by an install while it fills its cache, and by tidy while it deletes.
+const LOCK = 'planner-install';
 
 const abs = (path) => new URL(path, self.location).href;
 
@@ -18,32 +25,64 @@ async function sha256(bytes) {
   return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    // Fetch past the HTTP cache; any failure fails the install and keeps the old version. A 200 isn't enough: during a
-    // deploy it can be a neighbouring release's file, and browsers refuse a redirected response for a navigation.
-    await Promise.all(ASSETS.map(async ([path, hash]) => {
-      const res = await fetch(new Request(`${abs(path)}?v=${VERSION}`, { cache: 'reload' }));
-      if (!res.ok) throw new Error(`${path}: ${res.status}`);
-      if (res.redirected) throw new Error(`${path}: redirected`);
-      if (await sha256(await res.clone().arrayBuffer()) !== hash) throw new Error(`${path}: not this release's file`);
-      await cache.put(abs(path), res);
-    }));
-  })());
-});
+// Fills this release's cache.
+async function fill() {
+  const cache = await caches.open(CACHE);
+  // Fetch past the HTTP cache; any failure fails the install and keeps the old version. A 200 isn't enough: during a
+  // deploy it can be a neighbouring release's file, and browsers refuse a redirected response for a navigation.
+  await Promise.all(ASSETS.map(async ([path, hash]) => {
+    const res = await fetch(new Request(`${abs(path)}?v=${VERSION}`, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`${path}: ${res.status}`);
+    if (res.redirected) throw new Error(`${path}: redirected`);
+    if (await sha256(await res.clone().arrayBuffer()) !== hash) throw new Error(`${path}: not this release's file`);
+    await cache.put(abs(path), res);
+  }));
+}
+
+// Runs fn holding LOCK, so a cache is never deleted while it is being filled (tidy holds the same lock). Where there
+// are no Web Locks, or the request is refused, fn runs without it: a fault in locks must not stop every later update.
+async function withLock(fn) {
+  let started = false;
+  const run = () => { started = true; return fn(); };
+  try {
+    return await navigator.locks.request(LOCK, run);
+  } catch (err) {
+    if (started) throw err; // the install itself failed
+    return fn();
+  }
+}
+
+self.addEventListener('install', (event) => { event.waitUntil(withLock(fill)); });
 
 // No activate or message handler, on purpose. This worker never takes over a running page (it never skips its wait and
 // never claims one): the browser starts it the next time the app is launched fresh, so a controlled page only ever runs
 // under the release it came from. (The first session's page has no worker at all, so a release that arrives during it
-// becomes the active one at once, and that page goes on using the network.) And it never deletes another release's
-// cache: a worker activating while a newer one was still installing once emptied the cache that one was filling. An
-// old cache costs about 170 KB.
+// becomes the active one at once, and that page goes on using the network.) And nothing is deleted when a worker
+// installs or starts: a worker that deleted other caches as it started once emptied the cache a newer one was filling.
+
+// Deletes the other releases' caches, about 170 KB each. Called at a launch, which the browser hands only to the
+// active worker, so CACHE is the active release's and is the one kept. It deletes only if no release is installing or
+// waiting (theirs must stay), and only holding LOCK: this worker hears of a new install by a message, and in that
+// moment the install could already be opening a cache of a name about to be deleted (a revert brings an old name back).
+// The lock is asked for without waiting; if an install holds it, a later launch clears instead. A worker without Web
+// Locks never deletes.
+async function tidy() {
+  await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    const old = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
+    const { installing, waiting, active } = self.registration;
+    if (installing || waiting || active !== self.serviceWorker) return;
+    await Promise.all(old.map((name) => caches.delete(name))); // nothing is awaited between the check and the deletes
+  });
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (!ASSETS.length || req.method !== 'GET') return;
   if (new URL(req.url).origin !== self.location.origin) return;
+
+  // Beside the answer, never before it, and a failure here is nobody's problem.
+  if (req.mode === 'navigate') event.waitUntil(tidy().catch(() => {}));
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);

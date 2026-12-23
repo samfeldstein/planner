@@ -53,7 +53,7 @@ function resume() {
   doc.dispatchEvent(new (win().Event)('visibilitychange'));
 }
 // The cache a release's install opens first of all, so it is there once an install has started.
-const installStarted = (hash) => caches.has(`planner-${hash}`);
+const installStarted = (hash) => caches.has(`planner2-${hash}`);
 
 async function run() {
   // 1. The app opens for the first time while its offline copy can't be downloaded.
@@ -74,7 +74,7 @@ async function run() {
   check(good.hash === bad.hash, 'test arrangement: bad and B are different releases');
   resume();
   await until(async () => (await registration())?.active?.state === 'activated', 'the worker to install after a return');
-  const held = (await (await caches.open(`planner-${good.hash}`)).keys()).map((r) => r.url).sort();
+  const held = (await (await caches.open(`planner2-${good.hash}`)).keys()).map((r) => r.url).sort();
   check(held.join() === good.files.join(), `the cache holds ${held.join(' ')}, not ${good.files.join(' ')}`);
   await wait(500);
   check(!left && win() === page, 'the page left when its release was installed');
@@ -87,7 +87,7 @@ async function run() {
   (await registration()).addEventListener('updatefound', () => { found = true; }, { once: true });
   resume();
   await until(async () => { const reg = await registration(); return found && !reg.installing && !reg.waiting && reg.active?.state === 'activated'; }, 'the newer release to install and start');
-  const newer = (await (await caches.open(`planner-${next.hash}`)).keys()).map((r) => r.url).sort();
+  const newer = (await (await caches.open(`planner2-${next.hash}`)).keys()).map((r) => r.url).sort();
   check(newer.join() === next.files.join(), `the newer release's cache holds ${newer.length} of its ${next.files.length} files`);
   await wait(500);
   check(!left && win() === page, 'the page left when a newer release started');
@@ -103,6 +103,10 @@ async function run() {
   await until(() => again.contentDocument?.querySelector('meta[name="planner-version"]')?.content && again.contentDocument.getElementById('app'), 'the app to open offline');
   const opened = again.contentDocument.querySelector('meta[name="planner-version"]').content;
   check(opened === next.hash, `the offline launch opened ${opened}, not the newer release ${next.hash}`);
+  // That launch went to the newer release's worker, which clears the older one's cache and keeps its own.
+  await until(async () => !(await caches.has(`planner2-${good.hash}`)), "the older release's cache to be cleared");
+  const kept = (await (await caches.open(`planner2-${next.hash}`)).keys()).map((r) => r.url).sort();
+  check(kept.join() === next.files.join(), `after clearing, the running release's cache holds ${kept.length} of its ${next.files.length} files`);
   await control('down=0');
 }
 

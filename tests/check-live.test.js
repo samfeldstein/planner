@@ -9,7 +9,7 @@ const PAGE = `<!doctype html><meta name="planner-version" content="${VERSION}"><
 const CSS = 'body { margin: 0 }';
 const MANIFEST = '{ "id": "/", "name": "Planner" }';
 const ASSETS = [['./', sha(PAGE)], ['css/app.css', sha(CSS)], ['manifest.webmanifest', sha(MANIFEST)]];
-const sw = (assets = JSON.stringify(ASSETS, null, 2)) => `// A comment.\nconst VERSION = '${VERSION}';\nconst ASSETS = ${assets};\nconst CACHE = \`planner-\${VERSION}\`;\nconst other = ['x'];\n`;
+const sw = (assets = JSON.stringify(ASSETS, null, 2)) => `// A comment.\nconst VERSION = '${VERSION}';\nconst ASSETS = ${assets};\nconst CACHE = \`planner2-\${VERSION}\`;\nconst other = ['x'];\n`;
 
 test('parseSw reads the release hash and the file list from a stamped sw.js', () => {
   assert.deepEqual(parseSw(sw()), { version: VERSION, assets: ASSETS });
