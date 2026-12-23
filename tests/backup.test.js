@@ -138,7 +138,8 @@ test('after an import, memory holds what a fresh launch reads from the database 
   await store.replaceAll(parseBackup(JSON.stringify(file)));
 
   const fresh = await env.reopen(); // a second store on the same database, as a launch would make
-  // A launch reads records in id order; right after an import memory has the file's order. Lists sort on their own keys.
+  // A launch reads records in id order; right after an import memory has the todos in the file's order and the
+  // groups in the order they were numbered. Lists sort on their own keys, so the comparison is by id.
   const byId = (snap) => JSON.stringify({
     todos: [...snap.todos].sort((a, b) => a.id.localeCompare(b.id)),
     groups: [...snap.groups].sort((a, b) => a.id.localeCompare(b.id)),
@@ -151,11 +152,14 @@ test('after an import, memory holds what a fresh launch reads from the database 
   assert.equal(fresh.backupStale(), true);
 });
 
-test('an import keeps the other saved facts in memory: the first-write date is not written again (issue 5)', async () => {
+test('an import keeps the other saved facts in memory, and the backup date becomes the file\'s (issue 5)', async () => {
   const { store, adapter } = await makeEnv();
   await store.addTodo({ title: 'old' }); // sets firstWriteAt
+  await store.markBackedUp(); // a newer backup date than the file's, which the import must replace in memory too
   const first = (await adapter.load()).meta.firstWriteAt;
   await store.replaceAll(parseBackup(JSON.stringify(base())));
+  assert.equal(store.lastBackupAt(), '2026-10-25T10:00:00.000Z');
+  assert.equal((await adapter.load()).meta.lastBackupAt, '2026-10-25T10:00:00.000Z');
 
   const commit = adapter.commit;
   const written = [];
