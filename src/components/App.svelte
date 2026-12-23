@@ -97,7 +97,7 @@
 </script>
 
 {#if ready}
-  <div id="app"><Today {...ready} /></div>
+  <div id="app"><div class="status-tint"></div><Today {...ready} /></div>
   <TodoSheet {...ready} />
   <Options {...ready} />
 

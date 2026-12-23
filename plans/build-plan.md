@@ -60,7 +60,7 @@ Rules: `features → data → core`, features never import each other, `store` i
 ## 5. Device checklist (before real use)
 
 - `persist()` result shown on More.
-- Status bar in dark mode (`default` style); fall back to `black-translucent` plus own inset if it fails.
+- Status bar in dark mode (`default` style). (2026-12-23: the fallback named here, `black-translucent`, was turned down; see issue 4 and `.status-tint` in `public/css/app.css`.)
 - Sheet stays above the keyboard (`visualViewport`); fall back to docking the sheet at the top.
 - `.json` file picker accepts a real export; if not, drop `accept`.
 - Share sheet with file works; Files save path works.
