@@ -5,7 +5,7 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // The + button opens the edit sheet for a new todo; Upcoming sits at the bottom of a short list.
-// The todo is created only on Save or Done; Cancel discards it.
+// The todo is created only on Save or Done; Cancel discards it, and Return in the name field only hides the keyboard.
 import { createIdbAdapter } from '../../src/js/data/db.js';
 
 const failures = [];
@@ -136,6 +136,48 @@ async function run() {
   }
   await wait(100);
   check(doc.activeElement === doc.querySelector('#list .upcoming summary'), `focus after the last Tomorrow is on ${doc.activeElement?.className || doc.activeElement?.tagName}, not the Upcoming summary`);
+
+  // 6b. Return (the keyboard's check mark) in the name field only hides the keyboard: the key is cancelled, focus goes
+  // to the sheet with no caret left in the name, the sheet stays open and nothing is saved. Save or Done saves.
+  const count = (await todos()).length;
+  $('addBtn').click();
+  if (!await until(() => sheet.open, 'the sheet after + (Return case)')) return;
+  $('todoText').textContent = 'Return keeps the sheet';
+  const pressReturn = () => {
+    const e = new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    $('todoText').dispatchEvent(e);
+    return e;
+  };
+  let ret = pressReturn();
+  await wait(200);
+  check(ret.defaultPrevented, 'Return in the name field was not cancelled, so it would add a line break');
+  check((await todos()).length === count, 'Return in the name field saved the new todo');
+  if (!sheet.open) { failures.push('Return in the name field closed the sheet'); return; }
+  check(doc.activeElement === sheet, `after Return focus is on ${doc.activeElement?.id || doc.activeElement?.tagName}, not the sheet`);
+  check(win.getSelection().rangeCount === 0, 'after Return a caret is left in the name field');
+  doc.querySelector('input[name="due"][value="tomorrow"]').click();
+  $('submitBtn').click();
+  const made = await until(async () => (await todos()).find((t) => t.title === 'Return keeps the sheet'), 'Save after Return to create the todo');
+  const t = new Date();
+  const tomorrow = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+  const tomorrowIso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  check(made?.due === tomorrowIso, `after Return, Tomorrow and Save the todo is due ${made?.due}, not ${tomorrowIso}`);
+  await until(() => !sheet.open, 'the sheet to close after Save (Return case)');
+
+  // The same on the edit sheet: Return doesn't save the changed name, Done does.
+  doc.dispatchEvent(new win.CustomEvent('planner:edit', { detail: { id: made?.id } }));
+  if (!await until(() => sheet.open, 'the edit sheet (Return case)')) return;
+  $('todoText').focus();
+  $('todoText').textContent = 'Renamed after Return';
+  ret = pressReturn();
+  await wait(200);
+  check(ret.defaultPrevented, 'edit sheet: Return in the name field was not cancelled');
+  check((await todos()).find((t) => t.id === made?.id)?.title === 'Return keeps the sheet', 'edit sheet: Return in the name field saved the new name');
+  if (!sheet.open) { failures.push('edit sheet: Return in the name field closed the sheet'); return; }
+  check(doc.activeElement === sheet, `edit sheet: after Return focus is on ${doc.activeElement?.id || doc.activeElement?.tagName}, not the sheet`);
+  $('sheetDone').click();
+  await until(async () => (await todos()).find((t) => t.id === made?.id)?.title === 'Renamed after Return', 'Done after Return to save the new name');
+  await until(() => !sheet.open, 'the edit sheet to close after Done (Return case)');
 
   // 7. This weekend saves the coming Saturday (reopening a Wednesday's selects This weekend, a Friday's Tomorrow);
   // on Saturday or Sunday it saves today, and reopening selects Today. Runs last: moving the clock re-renders the list.

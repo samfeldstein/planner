@@ -188,15 +188,15 @@
   // Return, but not Safari's Enter that ends a composition (keyCode 229).
   const isReturn = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
 
-  // The div has no implicit submit, so Return does it.
-  function onTitleKey(e) {
-    if (isReturn(e)) { e.preventDefault(); form.requestSubmit(); }
-  }
-
-  // Return closes the keyboard and leaves the sheet open, so the date and the rest can still be set; Save saves.
-  // Focus goes to the sheet itself, not the body, so a keyboard or VoiceOver user keeps their place.
-  function onGroupNameKey(e) {
-    if (isReturn(e)) { e.preventDefault(); sheet.focus({ preventScroll: true }); }
+  // Return (the keyboard's check mark) in the todo's name or a new group's name closes the keyboard and leaves the
+  // sheet open, so the date and the rest can be set without the keyboard in the way; Save or Done saves. Focus goes to
+  // the sheet itself, not the body, so it stays inside the sheet for a keyboard or VoiceOver user. The name is an
+  // editable div, which can keep its caret (and with it the keyboard) after focus has left, so the selection goes too.
+  function onReturnKey(e) {
+    if (!isReturn(e)) return;
+    e.preventDefault();
+    sheet.focus({ preventScroll: true });
+    getSelection()?.removeAllRanges();
   }
 
   function onGroupChange() {
@@ -283,7 +283,7 @@
       <div bind:this={titleEl} id="todoText" class="todo-text" contenteditable="plaintext-only" role="textbox" aria-label="Todo"
            data-placeholder="What needs doing?" spellcheck="false" autocorrect="off"
            autocapitalize="sentences" enterkeyhint="done"
-           oninput={() => showError('')} onkeydown={onTitleKey}></div>
+           oninput={() => showError('')} onkeydown={onReturnKey}></div>
     </section>
 
     <section>
@@ -343,7 +343,7 @@
       <input id="newGroup" type="text" aria-label="New group name" placeholder="Group name" autocomplete="off" maxlength="40" enterkeyhint="done"
              hidden={!namingGroup} aria-invalid={error.onGroupName ? 'true' : undefined}
              aria-describedby={error.onGroupName ? 'formError' : undefined}
-             oninput={() => showError('')} onkeydown={onGroupNameKey}>
+             oninput={() => showError('')} onkeydown={onReturnKey}>
     </section>
 
     <section>

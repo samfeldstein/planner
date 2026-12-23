@@ -37,7 +37,7 @@ Ruled, flat, square corners, no shadows (except the round + button), airy, restr
 - **Done:** 1.5px strike-through.
 - **Group label:** Kalam, 1.05rem, letter-spaced, no underline, a step below the Upcoming heading. Upcoming's day labels match.
 - **Add / Options:** a round accent + button bottom right opens the sheet for a new todo (there's no inline add field, removed 2026-11-24); an ink three-dot button top-right of the header opens Options, a full-screen sheet like Edit, whose title is 2rem, in the order Groups, List (Show Upcoming), Badge, Backup, App.
-- **Sheets:** square, margin rule continues; text input is an underline; chips show a checkbox square.
+- **Sheets:** square, margin rule continues; text input is an underline; chips show a checkbox square. In the edit sheet, the keyboard's check mark (Return) in a name field only puts the keyboard away; Save or Done saves (Sam, 2026-12-23, issue 3).
 
 ## Motion
 
