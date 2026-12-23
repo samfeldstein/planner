@@ -30,6 +30,7 @@
   // weekday itself and that tick follows the date. One rule sets it, so a tap that leaves a box ticked changes only
   // that box: see open and onFormChange. (Two finer rules were tried and each got some order of taps wrong.)
   let daysTouched = false;
+  let chipsDay; // the day the due chips were last read against: today, until onDayChange has caught up
 
   let isNew = $state(false);
   let dateText = $state('Date…');
@@ -44,8 +45,7 @@
   const weekdayBoxes = () => [...form.querySelectorAll('input[name="weekday"]')];
   const title = () => titleEl.textContent.replace(/\s*\n\s*/g, ' ').trim();
 
-  function dueValue() {
-    const today = clock.today();
+  function dueValue(today = clock.today()) {
     const which = radio('due');
     if (which === 'today') return today;
     if (which === 'tomorrow') return addDays(today, 1);
@@ -85,10 +85,33 @@
     dateText = value ? shortDate(value) : 'Date…';
   }
 
+  function showDue(due) {
+    const today = clock.today();
+    setDate(null);
+    if (due === today) setRadio('due', 'today');
+    else if (due === addDays(today, 1)) setRadio('due', 'tomorrow');
+    else if (due === thisWeekend(today)) setRadio('due', 'weekend');
+    else { setRadio('due', 'date'); setDate(due); }
+  }
+
+  // The Today, Tomorrow and This weekend chips read the clock, so in a sheet left open over midnight they mean new
+  // dates. For a new todo, or a date changed in the sheet, that's what they're for. A todo whose date is unchanged
+  // keeps it (a missed daily's is always today): the sheet shows that date again as the new day has it. Either way the
+  // weekday the sheet ticked itself follows, so the sheet shows what Save will store.
+  function onDayChange(today) {
+    const stored = editing?.id && store.todo(editing.id);
+    if (stored) {
+      const unchanged = dueValue(chipsDay) === editing.due;
+      editing.due = effectiveDue(stored, today); // in place: a save waiting on a new group holds the same object
+      if (unchanged) showDue(editing.due);
+    }
+    chipsDay = today;
+    refreshRepeat();
+  }
+
   // iOS opens the keyboard only for a focus() inside the tap's own handler, so all of this stays synchronous.
   function open(stored, { focus = false } = {}) {
-    const today = clock.today();
-    const todo = { ...stored, due: effectiveDue(stored, today) };
+    const todo = { ...stored, due: effectiveDue(stored, clock.today()) };
     editing = todo;
     isNew = !todo.id;
     daysTouched = Boolean(todo.recur?.weekdays?.length);
@@ -96,13 +119,9 @@
     showError('');
     fields.newGroup.value = '';
 
-    setDate(null);
     titleEl.textContent = todo.title;
     fields.priority.checked = todo.priority === 1;
-    if (todo.due === today) setRadio('due', 'today');
-    else if (todo.due === addDays(today, 1)) setRadio('due', 'tomorrow');
-    else if (todo.due === thisWeekend(today)) setRadio('due', 'weekend');
-    else { setRadio('due', 'date'); setDate(todo.due); }
+    showDue(todo.due);
     setRadio('repeat', repeatChoice(todo.recur));
     for (const b of weekdayBoxes()) b.checked = todo.recur?.weekdays?.includes(Number(b.value)) ?? false;
     if (todo.recur?.freq === 'interval') {
@@ -262,9 +281,8 @@
     // The close event comes a moment after close(), so a sheet reopened in between keeps its todo.
     sheet.addEventListener('close', () => { if (!sheet.open) editing = null; });
 
-    // The Today, Tomorrow and This weekend chips read the clock, so a sheet left open over midnight means a new date.
-    // The weekday the sheet ticked for it follows, on screen before Save.
-    clock.on(refreshRepeat);
+    chipsDay = clock.today();
+    clock.on(onDayChange);
 
     keyboardFit.init({ typing });
   });
