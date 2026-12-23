@@ -1,0 +1,299 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The app opens all at once</title>
+<pre id="out">running…</pre>
+<iframe id="app" style="width:400px;height:700px"></iframe>
+<script type="module">
+// The app opens with no flash, no partly drawn frame and no jump. It opens twice: from the network on a fresh profile,
+// then from the worker's cache with the server down.
+//
+// A sample is one look at the frame's document. Each must be BLANK (nothing drawn in the body) or FINAL (everything the
+// seeded data calls for, in the handwriting font), and once FINAL nothing in #app may change.
+// Samples are taken in the frame's requestAnimationFrame, which sees what that frame is about to paint, and after each
+// batch of DOM changes, which also catches a state too short to reach a frame. So this page is stricter than the eye: an
+// `await` between the draw and the feature modules fails it.
+//
+// What a sample can't see: pixels. It reads the DOM, boxes and computed styles, so the page background, body::before
+// (the margin rule, there before the app) and how iOS paints or shows its launch screen are not covered. Reading boxes
+// forces a layout, so timings here are not the app's. Chrome's own paint and layout-shift reports are the check from
+// outside: nothing painted before the app was drawn, and nothing moved. Shifts are proved to be reported by making one.
+//
+// The font: this server is so quick that the font is in before the app draws even if the app never waits for it. So on
+// the first load the app is told the font is ready FONT_LATE ms late, and must not draw before that. (It waits at most
+// 300 ms, so on a very slow load it may draw without the font. Not covered.) The second load is left alone.
+import { createIdbAdapter } from '../../src/js/data/db.js';
+import { addDays, todayLocal } from '../../src/js/core/date.js';
+import { dateParts } from '../../src/js/ui/format.js';
+
+const WATCH_AFTER = 1500; // how long to go on looking once the app is drawn, ms
+const FONT_LATE = 150;
+const FONT_WAIT = 300; // App.svelte's
+
+const failures = [];
+const stats = [];
+const check = (ok, what) => { if (!ok) failures.push(what); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 8000) {
+  const end = performance.now() + ms;
+  do {
+    const v = await fn();
+    if (v) return v;
+    await wait(20);
+  } while (performance.now() < end);
+  failures.push(`timed out waiting for ${what}`);
+  return null;
+}
+// Runs after other waiting tasks, with none of setTimeout's 4 ms minimum, so the new document is found before it draws.
+const { port1, port2 } = new MessageChannel();
+const nextTask = () => new Promise((r) => { port1.onmessage = r; port2.postMessage(null); });
+
+const frame = document.getElementById('app');
+const today = todayLocal();
+
+async function seed() {
+  await new Promise((res) => { const r = indexedDB.deleteDatabase('planner'); r.onsuccess = r.onerror = r.onblocked = res; });
+  const stamp = new Date(Date.now() - 8 * 24 * 36e5).toISOString(); // eight days ago, so the backup banner is due
+  const todo = (id, title, more) => ({
+    id, title, due: today, part: 'morning', groupId: null, priority: 0, recur: null, lastDone: null, createdAt: stamp, updatedAt: stamp, ...more,
+  });
+  const put = (store, value) => ({ store, type: 'put', value });
+  await createIdbAdapter().commit([
+    put('todos', todo('rent', 'Pay rent', { priority: 1 })),
+    put('todos', todo('milk', 'Buy milk', { groupId: 'home' })),
+    put('todos', todo('plants', 'Water plants', { groupId: 'home', recur: { freq: 'daily' } })),
+    put('todos', todo('mom', 'Call mom')),
+    put('todos', todo('bins', 'Take out bins', { due: addDays(today, 1) })),
+    put('groups', { id: 'home', name: 'Home', order: 1, createdAt: stamp }),
+    put('meta', { key: 'firstWriteAt', value: stamp }),
+  ]);
+  // Checked off earlier today and not yet put away, as when iOS kills the app: counted, but never drawn.
+  localStorage.setItem('planner:finished', JSON.stringify({ date: today, todos: [todo('dentist', 'Book dentist')], away: [] }));
+  localStorage.setItem('planner:upcomingOpen', '1');
+  localStorage.removeItem('planner:showUpcoming');
+}
+
+const date = dateParts(today);
+const FINAL = {
+  date: `${date.day} ${date.weekday} ${date.monthYear}`,
+  count: '1 of 5',
+  'progress bar': '20% wide',
+  'backup banner': 'No backup yet, Back up',
+  rows: 'Pay rent, Home:, Buy milk, Water plants (Every day), Call mom',
+  Upcoming: 'Upcoming 1, Tomorrow:, Take out bins',
+  buttons: 'Options, Add todo',
+  font: 'ready',
+  animations: 'none',
+  'outside the app': 'nothing',
+};
+
+// ---- one look ----
+
+let fontHeld = false; // the app has asked for the font and hasn't been told it is ready
+
+// Makes document.fonts.load answer late. Returns whether the app asked, as a function.
+function holdFont({ fonts }) {
+  let asked = false;
+  const load = fonts.load.bind(fonts);
+  const release = () => { fontHeld = false; };
+  fonts.load = async (...args) => {
+    asked = true;
+    fontHeld = true;
+    setTimeout(release, FONT_WAIT - 10); // from here on the app may draw without an answer
+    const faces = await load(...args);
+    await wait(FONT_LATE);
+    release();
+    return faces;
+  };
+  return () => asked;
+}
+
+const visible = (el) => {
+  if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const { width, height } = el.getBoundingClientRect();
+  return width > 0 && height > 0;
+};
+const name = (el) => el.localName + (el.id ? `#${el.id}` : el.classList.length ? `.${[...el.classList].join('.')}` : '');
+const words = (els) => els.filter(visible).map((el) => el.textContent.trim()).filter(Boolean);
+
+function look(doc) {
+  const $ = (id) => doc.getElementById(id);
+  const app = $('app');
+  const outside = [...doc.body?.querySelectorAll('*') ?? []].filter((el) => !app?.contains(el) && visible(el)).map(name);
+  if (!app && !outside.length) return { blank: true };
+
+  const all = (selector) => [...doc.querySelectorAll(selector)];
+  // Headings as "Name:", rows as "Title (due and repeat line)".
+  const list = (selector) => all(`${selector} :is(h2, .task)`).filter(visible).map((el) => {
+    if (el.localName === 'h2') return `${el.textContent}:`;
+    const [title, meta] = [words([...el.querySelectorAll('.title')]), words([...el.querySelectorAll('.meta')])];
+    return title + (meta.length ? ` (${meta})` : '');
+  });
+  const bar = $('progress')?.firstElementChild;
+  const barWidth = visible($('progress')) ? bar.getBoundingClientRect().width / $('progress').getBoundingClientRect().width : 0;
+  const summary = all('.upcoming summary').filter(visible).map((el) => [...el.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join(' '));
+  const kalam = [...doc.fonts].filter((f) => f.family.replaceAll('"', '') === 'Kalam');
+  const got = {
+    date: words([$('dayNum'), $('weekday'), $('monthYear')]).join(' '),
+    count: words([$('count')]).join(),
+    'progress bar': `${Math.round(barWidth * 1000) / 10}% wide`,
+    'backup banner': words([$('bannerText'), $('bannerBtn')]).join(', '),
+    rows: list('.today').join(', '),
+    Upcoming: [...summary, ...list('.upcoming')].join(', '),
+    buttons: [$('moreBtn'), $('addBtn')].filter(visible).map((el) => el.ariaLabel).join(', '),
+    font: fontHeld ? 'still awaited' : doc.fonts.check('1em Kalam') && kalam.length && kalam.every((f) => f.status === 'loaded') ? 'ready' : 'not ready',
+    animations: doc.getAnimations().map((a) => `${a.transitionProperty ?? a.animationName ?? 'one'} on ${name(a.effect.target)}`).join(', ') || 'none',
+    'outside the app': outside.join(', ') || 'nothing',
+  };
+  const wrong = Object.keys(FINAL).filter((part) => got[part] !== FINAL[part]);
+  if (!wrong.length) return { final: true, picture: picture(app) };
+  const right = Object.keys(FINAL).filter((part) => !wrong.includes(part));
+  return { wrong: wrong.join(), partly: `right: ${right.join(', ') || 'none'}; wrong: ${wrong.map((part) => `${part} ("${got[part]}", not "${FINAL[part]}")`).join(', ')}` };
+}
+
+// Everything in #app that a later sample could differ in: the markup, then each element's box and looks.
+const LOOKS = ['color', 'backgroundColor', 'opacity', 'visibility', 'transform', 'fontFamily', 'fontSize'];
+function picture(app) {
+  const win = app.ownerDocument.defaultView;
+  return [['markup', app.outerHTML], ...[app, ...app.querySelectorAll('*')].map((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const style = win.getComputedStyle(el);
+    return [name(el), `${[x, y, width, height].join(' ')} ${LOOKS.map((k) => style[k]).join(' ')}`];
+  })];
+}
+function difference(a, b) {
+  const i = b.findIndex(([, v], n) => v !== a[n]?.[1]);
+  if (i < 0) return a.length === b.length ? '' : 'elements removed';
+  const [was, is] = [a[i]?.[1] ?? '', b[i][1]];
+  let at = 0;
+  while (was[at] === is[at]) at += 1;
+  at = Math.max(at - 40, 0);
+  return `${b[i][0]}: "…${was.slice(at, at + 100)}…" became "…${is.slice(at, at + 100)}…"`;
+}
+
+// ---- one opening of the app ----
+
+// Starts the navigation, watches until `settled` resolves and WATCH_AFTER has passed, and reports. `byWorker`: whether a
+// worker should be serving the page. `slowFont`: answer the app late about its font. Returns the frame's window, or null if the app didn't open.
+async function open(what, { byWorker, slowFont, navigate, settled }) {
+  const old = frame.contentDocument;
+  navigate();
+  const giveUp = performance.now() + 8000;
+  while (frame.contentDocument === old && performance.now() < giveUp) await nextTask();
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (doc === old) { failures.push(`${what}: the frame never left its old document`); return null; }
+  fontHeld = false;
+  const fontAsked = slowFont ? holdFont(doc) : () => true;
+  const worker = Boolean(win.navigator.serviceWorker.controller);
+  check(worker === byWorker, `${what}: test arrangement: ${worker ? 'a' : 'no'} worker served the page`);
+  win.addEventListener('error', (e) => failures.push(`${what}: page error: ${e.message}`));
+  win.addEventListener('unhandledrejection', (e) => failures.push(`${what}: unhandled rejection: ${e.reason}`));
+
+  const count = { frame: 0, change: 0, blankFrames: 0, blankChanges: 0 };
+  const said = new Map(); // each kind of problem as first seen, with how often it was seen
+  const problem = (kind, text, where) => {
+    if (!said.has(kind)) said.set(kind, { text, where, times: 0 });
+    said.get(kind).times += 1;
+  };
+  let first = null; // the first FINAL sample: { at, picture }
+  let started = false;
+  let watching = true;
+  function sample(kind) {
+    if (!watching) return;
+    count[kind] += 1;
+    const at = win.performance.now();
+    const where = `${kind === 'frame' ? 'animation frame' : 'DOM change'} at ${Math.round(at)} ms`;
+    const seen = look(doc);
+    if (!started) check(seen.blank, `${what}: test arrangement: the first sample was too late to see the page blank`);
+    started = true;
+    if (seen.blank) {
+      count[kind === 'frame' ? 'blankFrames' : 'blankChanges'] += 1;
+      if (first) problem('blank', 'blank again after the app was drawn', where);
+    } else if (seen.partly) {
+      problem(`partly: ${seen.wrong}`, `partly drawn; ${seen.partly}`, where);
+    } else if (!first) {
+      first = { at, picture: seen.picture };
+    } else {
+      const changed = difference(first.picture, seen.picture);
+      if (changed) problem('changed', `changed after it was drawn; ${changed}`, where);
+    }
+  }
+
+  const shifts = [];
+  const paints = [];
+  const shiftObserver = new win.PerformanceObserver((l) => shifts.push(...l.getEntries()));
+  shiftObserver.observe({ type: 'layout-shift', buffered: true });
+  const paintObserver = new win.PerformanceObserver((l) => paints.push(...l.getEntries()));
+  paintObserver.observe({ type: 'paint', buffered: true });
+
+  sample('change');
+  const changes = new win.MutationObserver(() => sample('change'));
+  changes.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+  const tick = () => { sample('frame'); if (watching) win.requestAnimationFrame(tick); };
+  win.requestAnimationFrame(tick);
+
+  await until(() => first, `${what}: the app to be fully drawn`);
+  await settled?.(win);
+  await wait(WATCH_AFTER);
+  const same = frame.contentDocument === doc;
+  watching = false;
+  changes.disconnect();
+
+  for (const { text, where, times } of said.values()) failures.push(`${what}: ${text} (first in the ${where}; ${times} samples)`);
+  check(fontAsked(), `${what}: the app never asked document.fonts.load for its font`);
+  check(same, `${what}: the page loaded itself again`);
+  // A fast opening may have no blank frame, but its first sample was blank (checked above), so the change was seen.
+  check(count.frame - count.blankFrames >= 30, `${what}: only ${count.frame - count.blankFrames} animation frames after the blank ones`);
+  if (!first || !same) return null;
+
+  // What Chrome says it painted and moved.
+  const firstPaint = await until(() => paints.find((e) => e.name === 'first-contentful-paint'), `${what}: Chrome's first contentful paint`);
+  if (firstPaint) check(firstPaint.startTime >= first.at, `${what}: something was painted at ${Math.round(firstPaint.startTime)} ms, before the app was drawn at ${Math.round(first.at)} ms`);
+  shifts.push(...shiftObserver.takeRecords());
+  const moved = shifts.filter((e) => e.value > 0);
+  for (const e of moved) {
+    const nodes = e.sources.map((s) => (s.node?.localName ? name(s.node) : 'a removed node')).join(', ');
+    failures.push(`${what}: layout shift of ${e.value.toFixed(4)} at ${Math.round(e.startTime)} ms, ${e.startTime < first.at ? 'before' : 'after'} the app was drawn: ${nodes}`);
+  }
+  stats.push(`${what}: ${count.frame} animation frames (${count.blankFrames} blank), ${count.change} DOM changes (${count.blankChanges} blank), drawn at ${Math.round(first.at)} ms, first painted at ${Math.round(firstPaint?.startTime)} ms, ${moved.length} layout shifts`);
+
+  // The control: a real jump is reported, so the silence above means something.
+  const before = shifts.length;
+  doc.getElementById('list').style.marginTop = '150px';
+  await until(() => shifts.slice(before).some((e) => e.value > 0), `${what}: test arrangement: Chrome to report a layout shift made on purpose`);
+  shiftObserver.disconnect();
+  paintObserver.disconnect();
+  return win;
+}
+
+async function run() {
+  check(!await navigator.serviceWorker.getRegistration('/'), 'test arrangement: the profile already has a worker');
+  await seed();
+
+  // 1. From the network. Watched until its worker has installed and taken the page over, which must change nothing.
+  const win = await open('first load', {
+    byWorker: false,
+    slowFont: true,
+    navigate: () => { frame.src = '/'; },
+    settled: async (w) => {
+      await until(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.state === 'activated', 'the worker to be active');
+      await until(() => w.navigator.serviceWorker.controller, 'the worker to control the page');
+    },
+  });
+  if (!win) return;
+
+  // 2. From the worker's cache: the server answers nothing.
+  await fetch('/__serve?down=1', { method: 'POST' });
+  check((await fetch('/tests/browser/open.html')).status === 503, 'test arrangement: the server is still up');
+  await open('from the cache', { byWorker: true, navigate: () => win.location.reload() });
+}
+
+try {
+  await run();
+} catch (err) {
+  failures.push(`threw: ${err?.name} ${err?.message}`);
+}
+window.__result = [failures.length ? 'FAIL' : 'PASS', ...failures, ...stats].join('\n');
+document.getElementById('out').textContent = window.__result;
+fetch('/__result', { method: 'POST', body: window.__result }).catch(() => {});
+</script>
