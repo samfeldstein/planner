@@ -3,6 +3,7 @@
 
 import { updater } from './app-updater.js';
 import { pageMode } from './env.js';
+import { afterVisibleFor } from './ui/visible-time.js';
 
 const BOOT_ERROR_AFTER = 5000;
 
@@ -15,8 +16,8 @@ if (mode === 'insecure') {
   document.getElementById('gate').hidden = false;
 } else {
   updater.start();
-  // App.svelte hides this again if it only took long.
-  setTimeout(() => {
+  // Five seconds in view with no app. App.svelte hides this again if the start only took long.
+  afterVisibleFor(document, BOOT_ERROR_AFTER, () => {
     if (!document.getElementById('app')) document.getElementById('bootError').hidden = false;
-  }, BOOT_ERROR_AFTER);
+  });
 }
