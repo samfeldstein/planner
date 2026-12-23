@@ -172,9 +172,11 @@ async function run() {
     todo('daily', 'Missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
     todo('daily2', 'Another missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
     todo('daily3', 'A third missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('daily4', 'A fourth missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
+    todo('daily5', 'A fifth missed daily', addDays(today, -4), { recur: { freq: 'daily' } }),
     todo('back', 'Tomorrow and back', today, { recur: monthly }),
     todo('moved', 'Put off', today),
-    todo('twice', 'Two nights', today, { recur: monthly }),
+    todo('twice', 'Two nights', next, { recur: monthly }),
     todo('grouped', 'Into a new group', today, { recur: monthly }),
   ]);
   await load();
@@ -234,10 +236,12 @@ async function run() {
     return true;
   }
   const weekly = () => pick('repeat', 'weekly');
+  let made = 0;
   function newGroup() {
     doc.getElementById('group').value = '__new__';
     doc.getElementById('group').dispatchEvent(new win.Event('change', { bubbles: true }));
-    doc.getElementById('newGroup').value = 'Errands';
+    // A name no other case uses: only a group that has to be stored makes Save wait.
+    doc.getElementById('newGroup').value = `Group ${++made}`;
   }
 
   const cases = [
@@ -258,7 +262,7 @@ async function run() {
     ['Renamed, due tomorrow', { id: 'tomorrow', shows: 'today', due: next, recur: monthly }],
     ['Renamed, This weekend tapped on its Saturday', { id: 'saturday', start: saturday, tap: () => pick('due', 'weekend'), shows: addDays(today, saturday), due: addDays(today, saturday), recur: null }],
     ['Renamed, This weekend, back after it', { id: 'weekend', start: monday, steps: [6], shows: addDays(today, monday + 5), due: addDays(today, monday + 5), recur: monthly }],
-    ['Renamed, two nights', { id: 'twice', steps: [1, 1], shows: today, due: today, recur: monthly }],
+    ['Renamed, two nights', { id: 'twice', steps: [1, 1], shows: next, due: next, recur: monthly }],
     ['Renamed, Tomorrow and back to Today', { id: 'back', tap: () => { pick('due', 'tomorrow'); pick('due', 'today'); }, shows: today, due: today, recur: monthly }],
     ['Renamed, midnight during the save', { id: 'grouped', tap: newGroup, midSave: true, due: today, recur: monthly }],
     ['A once-only todo made weekly', { id: 'once', tap: weekly, before: days(weekday(today)), after: days(weekday(today)), shows: today, due: today }],
@@ -266,6 +270,8 @@ async function run() {
     ['Renamed, missed daily', { id: 'daily', shows: 'today', due: addDays(today, -4), recur: { freq: 'daily' } }],
     ['Missed daily, no longer repeating', { id: 'daily2', tap: () => pick('repeat', 'never'), shows: 'today', due: next, recur: null }],
     ['Missed daily, the day going back', { id: 'daily3', start: 1, steps: [-1], tap: () => pick('repeat', 'never'), shows: 'today', due: today, recur: null }],
+    ['Missed daily, midnight during the save', { id: 'daily4', tap: newGroup, midSave: true, due: addDays(today, -4), recur: { freq: 'daily' } }],
+    ['Missed daily, a picked date', { id: 'daily5', tap: () => { pickDate(today); pick('repeat', 'never'); }, shows: today, due: today, recur: null }],
     // A date the user did change is a chip like a new todo's: it means the day it is at Save.
     ['Put off to Tomorrow', { id: 'moved', tap: () => pick('due', 'tomorrow'), shows: 'tomorrow', due: addDays(today, 2), recur: null }],
   ];
