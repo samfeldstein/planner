@@ -23,7 +23,7 @@ export function init({ store }) {
     refresh();
   }
 
-  store.on((e) => { if (e.type === 'add') ask(); });
+  store.on((e) => { if (e.type === 'add' || e.type === 'import') ask(); });
   document.getElementById('moreBtn').addEventListener('click', refresh);
   if (store.todos().length) ask();
   else refresh();
