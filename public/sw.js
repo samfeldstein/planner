@@ -1,5 +1,6 @@
-// Precache every file of the release at install. From then on every navigation gets the cached page and every listed
-// file comes from the cache, with no network; a request for anything else on this origin goes to the network.
+// Precache every file of the release at install. Once this worker is the active one, every navigation gets the cached
+// page and every listed file comes from the cache, with no network; a request for anything else on this origin goes to
+// the network.
 // Also shows the daily push: a notification, plus the Home Screen badge from the page's forecast.
 // This stays a classic script (installed phones update it as one), so it imports nothing.
 // tools/stamp.mjs stamps VERSION (a content hash) and ASSETS, so every release changes this file's bytes
@@ -31,20 +32,10 @@ self.addEventListener('install', (event) => {
   })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    for (const key of await caches.keys()) {
-      if (key.startsWith('planner-') && key !== CACHE) await caches.delete(key);
-    }
-    await self.clients.claim();
-  })());
-});
-
-// The page asks for the switch once it is safe, and asks the first worker to claim it which release that worker is.
-self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') self.skipWaiting();
-  if (event.data === 'VERSION') event.ports[0].postMessage(VERSION);
-});
+// No activate or message handler, on purpose. This worker never takes over a running page (it never skips its wait and
+// never claims one): the browser starts it the next time the app is launched fresh, so a page only ever runs under the
+// release it came from. And it never deletes another release's cache: a worker activating while a newer one was still installing once
+// emptied the cache that one was filling. An old cache costs about 170 KB.
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

@@ -12,7 +12,17 @@ One repo. A merge to `main` is a release: Cloudflare Workers Builds builds it an
 
 If step 5 fails right after a deploy, wait a minute and run it again: Cloudflare can serve files from two releases while a deploy is under way.
 
-The installed app checks for a new version when it is opened or resumed. It downloads the whole release, checks every file, and switches the next time it is hidden with no sheet or Options open. If any file is missing or wrong it keeps the version it has and tries again later. In Options, Check for updates looks for a new version without switching. When one is ready the button becomes Update now, which closes Options and switches.
+## How a phone gets a release
+
+The installed app checks for a new version when it is opened and each time it comes back into view. It downloads the whole release beside the one that is running and checks every file. If any file is missing or wrong it keeps the version it has and tries again at the next check.
+
+The new version starts the next time the app is launched fresh: after it has been swiped away in the app switcher, or after iOS has put it out of memory. The running app never switches versions and never reloads itself, so nothing changes while someone is typing. How long iOS keeps the app alive isn't known; it can be days.
+
+To get a release onto the phone at once: open the app and give it a few seconds to download, swipe it away, and open it again. Options shows the version.
+
+A release that can't start shows "Planner couldn't start. Close it and open it again." It still checks for a newer release, so once a fix is deployed, opening the app, closing it and opening it again gets the fix.
+
+Each release leaves its files on the phone, about 170 KB. Nothing deletes old ones yet (issue 19).
 
 ## Build settings
 

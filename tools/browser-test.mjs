@@ -10,7 +10,7 @@
 // A page can switch what / answers:
 //   POST /__serve?build=<name>  which release (below); answers { build, version }
 //   POST /__serve?down=1        503 for everything but these controls, until down=0
-//   POST /__serve?slow=<ms>     /sw.js answers that much later, so an update check takes that long, until slow=0
+//   POST /__serve?slow=<ms>     a worker's install gets each file that much later, so it takes that long, until slow=0
 // The releases: `real` is dist/. The others are changed copies of it, stamped again:
 //   B    one byte added to css/app.css
 //   X    the island's script throws at once
@@ -99,7 +99,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (await control(req, res, url)) return;
   if (down) { res.writeHead(503).end(); return; }
-  if (slow && url.pathname === '/sw.js') await new Promise((r) => { setTimeout(r, slow); });
+  if (slow && url.searchParams.has('v')) await new Promise((r) => { setTimeout(r, slow); }); // sw.js asks as ?v=<release>
 
   const [prefix, folder] = FOLDERS.find(([p]) => url.pathname.startsWith(p)) ?? ['/', builds[serving].dir];
   if (prefix === '/' && url.pathname === '/index.html') { res.writeHead(307, { location: `/${url.search}` }).end(); return; }

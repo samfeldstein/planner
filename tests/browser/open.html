@@ -270,14 +270,15 @@ async function run() {
   check(!await navigator.serviceWorker.getRegistration('/'), 'test arrangement: the profile already has a worker');
   await seed();
 
-  // 1. From the network. Watched until its worker has installed and taken the page over, which must change nothing.
+  // 1. From the network. Watched until its worker has installed, which must change nothing. (The worker leaves this
+  // page alone: it serves the next one.)
   const win = await open('first load', {
     byWorker: false,
     slowFont: true,
     navigate: () => { frame.src = '/'; },
     settled: async (w) => {
       await until(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.state === 'activated', 'the worker to be active');
-      await until(() => w.navigator.serviceWorker.controller, 'the worker to control the page');
+      check(!w.navigator.serviceWorker.controller, 'first load: the worker took over the page that installed it');
     },
   });
   if (!win) return;

@@ -5,7 +5,8 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // A first install that fails is tried again: when the offline copy can't be downloaded the first time the app opens,
-// the browser throws the registration away, and the app registers again at its next check, without being reopened.
+// the browser throws the registration away, and the app registers again the next time it comes back into view, without
+// being closed first.
 // Test build `bad` is release B with a file that never matches its hash, so its install always fails; B is the same
 // release, working (tools/browser-test.mjs makes and serves both).
 // This page is in the worker's scope too, so it sees the same registration and caches as the frame.
@@ -22,9 +23,6 @@ async function until(fn, what, ms = 5000) {
   } while (performance.now() < end);
   throw new Error(`timed out waiting for ${what}`);
 }
-
-const FAILED = "Couldn't check. Try again when you're online.";
-const LATEST = 'You have the latest version.';
 
 const frame = document.getElementById('app');
 const win = () => frame.contentWindow;
@@ -45,20 +43,16 @@ async function serve(build) {
   return { hash, files };
 }
 
-// Taps Check for updates and resolves the answer that replaces "Checking…".
-async function tapCheck(what) {
-  const note = el('updateNote');
-  const texts = [];
-  const seen = new MutationObserver(() => texts.push(note.textContent));
-  seen.observe(note, { childList: true, characterData: true, subtree: true });
-  el('updateBtn').click();
-  try {
-    await until(() => texts.includes('Checking…') && texts.at(-1) !== 'Checking…', `Check for updates to answer ${what}`);
-  } finally {
-    seen.disconnect();
-  }
-  return texts.at(-1);
+// Leaving the app and coming back, which makes it check.
+function resume() {
+  const doc = frame.contentDocument;
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
+  delete doc.visibilityState;
+  doc.dispatchEvent(new (win().Event)('visibilitychange'));
 }
+// The cache a release's install opens first of all, so it is there once an install has started.
+const installStarted = (hash) => caches.has(`planner-${hash}`);
 
 async function run() {
   // 1. The app opens for the first time while its offline copy can't be downloaded.
@@ -67,38 +61,30 @@ async function run() {
   await until(() => version() && el('app'), 'the app to open for the first time');
   check(version() === bad.hash, `test arrangement: the frame opened ${version()}, not ${bad.hash}`);
   const page = win();
-  let reloaded = false;
-  page.navigation.addEventListener('navigate', (e) => { if (e.navigationType === 'reload') reloaded = true; });
+  let left = false;
+  page.navigation.addEventListener('navigate', () => { left = true; });
   page.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
   page.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
-
-  el('moreBtn').click();
-  await until(() => el('more').open, 'Options');
-  let answer = await tapCheck('while the install fails');
-  check(answer === FAILED, `while the install fails, Check for updates says "${answer}"`);
-  // The press's own try is over by the time it answers, so nothing is left registered.
+  await until(() => installStarted(bad.hash), 'the first install to start');
   await until(async () => !(await registration()), 'the browser to throw the failed registration away');
-  check(!page.navigator.serviceWorker.controller, 'test arrangement: the page has a worker after a failed install');
 
-  // 2. The download works now. The same press, in the same session, installs the offline copy.
+  // 2. The download works now. Coming back to the app, in the same session, installs the offline copy.
   const good = await serve('B');
   check(good.hash === bad.hash, 'test arrangement: bad and B are different releases');
-  answer = await tapCheck('once the install can work');
-  check(answer === LATEST, `once the install can work, Check for updates says "${answer}"`);
-  await until(async () => (await registration())?.active?.state === 'activated' && page.navigator.serviceWorker.controller, 'the worker to install and claim the page');
-  await until(async () => (await caches.keys()).filter((k) => k.startsWith('planner-')).join() === `planner-${good.hash}`, 'the release\'s cache to be the only one');
+  resume();
+  await until(async () => (await registration())?.active?.state === 'activated', 'the worker to install after a return');
   const held = (await (await caches.open(`planner-${good.hash}`)).keys()).map((r) => r.url).sort();
   check(held.join() === good.files.join(), `the cache holds ${held.join(' ')}, not ${good.files.join(' ')}`);
-  // The page's own release claimed it, so nothing reloads. A reload is asked for within milliseconds of its cause.
   await wait(500);
-  check(!reloaded && win() === page && el('more').open, 'the page reloaded when its own release was installed');
+  check(!left && win() === page, 'the page left when its release was installed');
 
-  // 3. So the app now opens with no network.
+  // 3. So the next launch opens with no network.
+  frame.remove();
   await control('down=1');
-  const load = new Promise((r) => { frame.addEventListener('load', r, { once: true }); });
-  win().location.reload();
-  await load;
-  await until(() => version() === good.hash && el('app'), 'the app to open offline');
+  const again = document.createElement('iframe');
+  document.body.append(again);
+  again.src = '/';
+  await until(() => again.contentDocument?.querySelector('meta[name="planner-version"]')?.content === good.hash && again.contentDocument.getElementById('app'), 'the app to open offline');
   await control('down=0');
 }
 

@@ -4,9 +4,11 @@
 <pre id="out">running…</pre>
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
-// A broken release can be fixed: when a release's app script throws at once, the page says so, and its updater, which
-// runs outside the app, still moves the phone onto the next release.
+// A broken release can be fixed: when a release's app script throws at once, the page says so and tells the person to
+// close the app and open it again. Its check for releases runs outside the app, so the fix still downloads, and the
+// next launch is on it.
 // Test build X is the broken release and the real build is the fix (tools/browser-test.mjs makes and serves both).
+// The app runs in a frame: removing the frame is closing the app, and a new frame is a fresh launch.
 // This page is in the worker's scope too, so it sees the same registration and caches as the frame.
 
 const failures = [];
@@ -23,61 +25,69 @@ async function until(fn, what, ms = 6000) {
   return null;
 }
 
-const frame = document.getElementById('app');
-const loaded = () => new Promise((r) => { frame.addEventListener('load', r, { once: true }); });
-// The frame's document changes at each reload, so these always look at the current one.
+let frame = document.getElementById('app');
+// The frame's document changes at each launch, so these always look at the current one.
 const el = (id) => frame.contentDocument?.getElementById(id);
 const version = () => frame.contentDocument?.querySelector('meta[name="planner-version"]')?.content;
 const shown = (id) => Boolean(el(id)?.checkVisibility());
-const releaseCaches = async () => (await caches.keys()).filter((k) => k.startsWith('planner-')).sort().join();
 const registration = () => navigator.serviceWorker.getRegistration('/');
+async function launch() {
+  frame.remove();
+  await wait(50);
+  frame = document.createElement('iframe');
+  frame.style.cssText = 'width:400px;height:700px';
+  frame.src = '/';
+  document.body.append(frame);
+  await until(() => version(), 'the app to launch');
+}
+// Leaving the app and coming back, which makes it check.
+function resume() {
+  const doc = frame.contentDocument;
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  doc.dispatchEvent(new frame.contentWindow.Event('visibilitychange'));
+  delete doc.visibilityState;
+  doc.dispatchEvent(new frame.contentWindow.Event('visibilitychange'));
+}
 
 async function serve(build) {
   const res = await fetch(`/__serve?build=${build}`, { method: 'POST' });
   if (!res.ok) throw new Error(`could not serve ${build}: ${res.status}`);
   return (await res.json()).version;
 }
-function hide() {
-  const doc = frame.contentDocument;
-  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => 'hidden' });
-  doc.dispatchEvent(new frame.contentWindow.Event('visibilitychange'));
-}
-
 async function run() {
   // 1. The broken release: the app never draws, the page says so, and its worker still installs.
   const broken = await serve('X');
-  let load = loaded();
-  frame.src = '/';
-  await load;
+  await launch();
   check(version() === broken, `test arrangement: the frame opened ${version()}, not X (${broken})`);
   if (!await until(() => shown('bootError'), '#bootError on the broken release')) return;
   check(!el('app'), 'test arrangement: X drew the app');
+  check(el('bootError').textContent.includes('Close it and open it again'), `the message is "${el('bootError').textContent}"`);
   const active = await until(async () => {
     const reg = await registration();
     return reg?.active?.state === 'activated' && reg;
   }, 'X\'s worker to be active');
   if (!active) return;
   check(new URL(active.scope).pathname === '/', `the worker's scope is ${active.scope}`);
-  check(await releaseCaches() === `planner-${broken}`, `caches on the broken release: ${await releaseCaches()}`);
 
-  // 2. The fix goes out. Opening the app again still opens X, from its cache, and installs the fix behind it.
+  // 2. Closed and opened again before any fix: still X, now from its cache, and it still says so.
+  await launch();
+  check(version() === broken, `reopening opened ${version()}, not X (${broken})`);
+  if (!await until(() => shown('bootError'), '#bootError on the broken release, from its cache')) return;
+
+  // 3. The fix goes out. The broken app finds it when it comes back into view, and downloads it.
   const fixed = await serve('real');
   check(fixed !== broken, 'test arrangement: X and the real build have the same hash');
-  load = loaded();
-  frame.contentWindow.location.reload();
-  await load;
-  check(version() === broken, `reopening opened ${version()}, not X (${broken}) from its cache`);
-  if (!await until(async () => (await registration())?.waiting, 'the fix to install and wait')) return;
+  resume();
+  if (!await until(async () => { const reg = await registration(); return reg?.waiting && !reg.installing; }, 'the fix to download and wait')) return;
   // Not whether #app is there: a second after a failed import Astro asks for the script again as ?astro-retry=…, which
   // misses the worker's cache, and the server now has the fix under the same name. (A real fix would have a new name.)
-  check(version() === broken, 'the fix took over while the app was in view');
+  check(version() === broken, 'the page changed release while open');
 
-  // 3. Leaving the app applies the fix.
-  hide();
-  if (!await until(() => version() === fixed, 'the page to reload onto the fix after hiding')) return;
+  // 4. Closing the app and opening it again, as the message says, opens the fix.
+  await launch();
+  check(version() === fixed, `after the fix, the launch opened ${version()}, not ${fixed}`);
   await until(() => shown('app'), 'the app to draw on the fix');
   check(el('bootError')?.hidden === true, '#bootError is showing on the fix');
-  await until(async () => await releaseCaches() === `planner-${fixed}`, 'only the fix\'s cache to remain');
 }
 
 try {

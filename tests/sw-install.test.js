@@ -77,9 +77,10 @@ test('a navigation is answered with the cached ./, whatever its address', async 
   assert.deepEqual(requested, [], 'a navigation went to the network');
 });
 
-test('the worker tells a page which release it is', () => {
+test('the worker never takes a page over, claims one, or deletes a cache', () => {
+  // A new release starts only when the browser starts it, at a fresh launch. Deleting caches at activation once emptied
+  // the cache a newer release was filling.
   const { listeners } = worker();
-  const replies = [];
-  listeners.message({ data: 'VERSION', ports: [{ postMessage: (reply) => { replies.push(reply); } }] });
-  assert.deepEqual(replies, ['abc']);
+  assert.deepEqual(Object.keys(listeners).sort(), ['fetch', 'install', 'notificationclick', 'push']);
+  for (const call of ['skipWaiting', 'clients.claim', 'caches.delete']) assert.ok(!template.includes(call), `sw.js calls ${call}`);
 });
