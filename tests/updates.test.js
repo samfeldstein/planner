@@ -120,26 +120,45 @@ test('a page with no worker leaves a waiting release alone, and the button does 
   assert.equal(page.reloads, 0);
 });
 
-test('a worker that never says which release it is brings no reload', async () => {
-  const { page, hide, takeOver } = await setup({ releaseOf: () => new Promise(() => {}) });
-  await takeOver();
-  hide();
-  assert.equal(page.reloads, 0);
-});
-
-test("a worker that can't be asked counts as another release", async () => {
-  const { page, takeOver } = await setup({ releaseOf: async () => { throw new Error('gone'); } });
+test('a takeover of a page that had a worker reloads without asking', async () => {
+  // The worker may be gone before it can answer: iOS suspends the app right after the hide that let it take over.
+  const { page, takeOver } = await setup({ releaseOf: () => new Promise(() => {}) });
   await takeOver();
   assert.equal(page.reloads, 1);
 });
 
-test('answers that come back out of order still reload', async () => {
+test('a takeover by the same release, after a rollback, reloads too', async () => {
+  const { page, hide, takeOver, release } = await setup();
+  const worker = await release();
+  hide();
+  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
+  await takeOver('A');
+  assert.equal(page.reloads, 1);
+});
+
+test('a first worker that never says which release it is brings no reload; the next takeover does', async () => {
+  const { page, hide, takeOver } = await setup({ controller: null, releaseOf: () => new Promise(() => {}) });
+  await takeOver();
+  hide();
+  assert.equal(page.reloads, 0);
+  await takeOver('C');
+  assert.equal(page.reloads, 1);
+});
+
+test("a first worker that can't be asked counts as another release", async () => {
+  const { page, takeOver } = await setup({ controller: null, releaseOf: async () => { throw new Error('gone'); } });
+  await takeOver();
+  assert.equal(page.reloads, 1);
+});
+
+test("a takeover while the first worker's answer is still out reloads at once, and the late answer changes nothing", async () => {
   const waits = [];
   const { page, takeOver } = await setup({ controller: null, releaseOf: (worker) => new Promise((resolve) => { waits.push(() => resolve(worker.version)); }) });
   await takeOver('A');
+  assert.equal(page.reloads, 0);
   await takeOver('B');
-  waits[1]();
-  await tick();
+  assert.equal(page.reloads, 1);
+  assert.equal(waits.length, 1, 'only the first claim asks');
   waits[0]();
   await tick();
   assert.equal(page.reloads, 1);
@@ -196,6 +215,33 @@ test('the button reloads when a reload is already due', async () => {
   assert.equal(page.reloads, 0);
   assert.equal(await updater.checkNow(), 'updating');
   assert.equal(page.reloads, 1);
+});
+
+test('the button reloads when the release that was waiting is the page\'s own, after a rollback', async () => {
+  const { page, updater, takeOver, release } = await setup();
+  const worker = await release();
+  page.dialog = true;
+  assert.equal(await updater.checkNow(), 'updating');
+  assert.deepEqual(worker.posted, ['SKIP_WAITING']);
+  await takeOver('A');
+  assert.equal(page.reloads, 1, 'the button said Updating and nothing reloaded');
+});
+
+test("a press whose takeover never comes doesn't arm a later release to take over under an open dialog", async () => {
+  const { page, updater, release, hide, show } = await setup();
+  const first = await release();
+  page.dialog = true; // Options
+  assert.equal(await updater.checkNow(), 'updating');
+  assert.deepEqual(first.posted, ['SKIP_WAITING']);
+  // No takeover follows. Later, with the sheet open, another release arrives.
+  const second = await release();
+  assert.deepEqual(second.posted, [], 'the later release was told to take over in view');
+  hide();
+  assert.deepEqual(second.posted, [], 'the later release was told to take over under an open dialog');
+  show();
+  page.dialog = false;
+  hide();
+  assert.deepEqual(second.posted, ['SKIP_WAITING']);
 });
 
 test("a press that finds nothing doesn't arm a later release to take over under an open dialog", async () => {

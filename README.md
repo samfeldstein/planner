@@ -45,7 +45,7 @@ The browser tests look for Chrome at its usual place on a Mac. Anywhere else, se
 ## Fork it
 
 1. Fork. Your app's address will be `https://planner.<your-subdomain>.workers.dev/`: the Worker's `name` in `wrangler.jsonc`, then your Cloudflare account's workers.dev subdomain. Put it in `tools/check-live.mjs` (the default address) and in `VAPID_SUBJECT` in `push/wrangler.jsonc`. The build doesn't need it.
-2. Set up your own push Worker with `push/README.md`, with your address in `ORIGINS` in `push/index.js`. The app ships pointing at the one named in `src/js/features/badge.js`, which only answers this app's addresses.
+2. Set up your own push Worker with `push/README.md`, with your address in `ORIGINS` in `push/index.js` and in the lists in `tests/push.test.js` that check it. The app ships pointing at the one named in `src/js/features/badge.js`, which only answers this app's addresses.
 3. Connect the repo to Cloudflare Workers Builds with the settings in `RELEASE.md`. A push to `main` then builds and deploys.
 
 ## License

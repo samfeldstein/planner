@@ -13,8 +13,8 @@ import { ALLOWED, walk } from './stamp.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = resolve(process.argv[2] ?? join(root, 'dist'));
 
-// Cloudflare reads these and doesn't serve them, so they'd break the worker's install. Listed here because a dotfile
-// gets past the allowlist.
+// Cloudflare reads these and doesn't serve them, so they'd break the worker's install. The allowlist already rejects
+// each of them; this names the reason.
 const CLOUDFLARE_FILES = /^(?:_headers|_redirects|_routes\.json|_worker\.js|\.assetsignore|wrangler\.(?:jsonc?|toml))$/;
 
 // The only addresses built code may mention. The last three are never fetched: the SVG and MathML namespaces, links in

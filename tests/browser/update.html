@@ -5,7 +5,8 @@
 <iframe id="app" style="width:400px;height:700px"></iframe>
 <script type="module">
 // An update never loses data, and the updater's rules hold in a real browser: a release takes over only while the app
-// is hidden with no dialog open, the app opens offline every time, and Check for updates tells the truth.
+// is hidden with no dialog open, the app opens offline every time, and Check for updates tells the truth, after a
+// rollback too.
 // The frame starts as a first session (it loaded with no worker, and the worker claimed it), which the old updater got
 // wrong. The runner's test builds are the releases: the real build and B take turns being the newer one.
 // This page is in the worker's scope too, so it sees the same registration, caches and storage as the frame.
@@ -308,6 +309,31 @@ async function run() {
   await down(true);
   await reopen(real.hash, 'an offline open after a failed update');
   await sameData('after a failed update');
+  await down(false);
+
+  // 7. A rollback. B is waiting when the server goes back to the real build, so the press finds the page's own release
+  // as the newer one. It still reloads, as it said it would, and leaves nothing armed: the next release waits for the
+  // sheet to close like any other.
+  await serve('B');
+  hide();
+  returnLater();
+  await waiting('B');
+  await serve('real');
+  el('moreBtn').click();
+  await until(() => el('more').open, 'Options before the rollback press');
+  el('updateBtn').click();
+  await opened(real.hash, 'the reload after Check for updates found a rollback');
+  await sameData('after the rollback');
+  el('addBtn').click();
+  await until(sheetOpen, 'the sheet after the rollback');
+  el('todoText').textContent = 'Typed after a rollback';
+  await serve('B');
+  hide();
+  returnLater();
+  await waiting('B, after the rollback');
+  hide();
+  await staysPut('under the open sheet, after an earlier press');
+  check(sheetOpen() && el('todoText').textContent === 'Typed after a rollback', 'the sheet lost its text to a release after a rollback');
 }
 
 try {

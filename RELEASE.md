@@ -68,7 +68,7 @@ Before a move to a name on `samfeldstein.com`:
 
 1. Narrow the zone's redirect rule "To samfeldstein.xyz". It matches every hostname in the zone, so it would send the planner's hostname to the personal site.
 2. Add the custom domain to `wrangler.jsonc` and change the two checks in `tools/check-build.mjs` that hold the app to one address. Keep the workers.dev address working until the phone has moved.
-3. Add the new origin to `ORIGINS` in `push/index.js`, put the new address in `VAPID_SUBJECT` in `push/wrangler.jsonc`, deploy the push Worker, and change the default address in `tools/check-live.mjs`.
+3. Add the new origin to `ORIGINS` in `push/index.js` and to the lists in `tests/push.test.js` that check it, put the new address in `VAPID_SUBJECT` in `push/wrangler.jsonc`, deploy the push Worker, and change the default address in `tools/check-live.mjs`.
 
 Those are the only places the address is written, apart from the docs. The page asks search engines not to list it (`<meta name="robots" content="noindex">` in `src/pages/index.astro`). If the app goes public, take that out along with the check for it in `tools/check-build.mjs`, which fails the build without it.
 

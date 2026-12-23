@@ -1,7 +1,8 @@
 // The update flow: registers sw.js, checks for releases, and decides when a new one takes over. An installed iOS app
 // is usually resumed, not relaunched, so it checks on resume too. A release takes over only while the app is hidden
-// with no dialog open, so nothing changes under someone's hands. Once another release's worker has the page, the page
-// reloads onto it as soon as no dialog is open. The Options button overrides both waits.
+// with no dialog open, so nothing changes under someone's hands. Once a new worker has the page, the page reloads onto
+// it: at once if no dialog is open, otherwise the next time the app is hidden with none open. The Options button skips
+// both waits.
 // No DOM here: app-updater.js makes the one instance with the real browser objects.
 
 const CHECK_EVERY = 10 * 60 * 1000;
@@ -20,8 +21,9 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
   const supported = Boolean(sw);
   let reg = null; // the registration the browser last answered with
   let lastCheck = -Infinity;
-  let stale = false; // another release's worker has the page, so the page is running old code
-  let forced = false; // the button was pressed, and is switching releases
+  let controlled = false; // the page has had a worker
+  let stale = false; // a worker took the page over after it loaded, so the page may be running old code
+  let forced = false; // the button was pressed, and is switching to the release that was waiting then
   let reloading = false;
 
   function settle() {
@@ -42,6 +44,7 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
     if (found === reg) return;
     reg = found;
     found.addEventListener('updatefound', async () => {
+      forced = false; // a press forces the release it saw, never a later one
       const worker = found.installing;
       if (worker && await installOver(worker)) settle();
     });
@@ -72,15 +75,23 @@ export function createUpdater({ sw, doc, version, releaseOf, reload, dialogOpen,
 
   function start() {
     if (!supported) return;
+    controlled = Boolean(sw.controller);
     sw.addEventListener('controllerchange', async () => {
-      // The first worker to claim a page that had none is this page's own release, unless a deploy landed in between,
-      // so ask. A worker that can't be asked counts as another release: the reload gets the page that worker serves.
       const worker = sw.controller;
       if (!worker) return;
-      try {
-        if (await releaseOf(worker) !== version) stale = true;
-      } catch {
+      if (controlled) {
+        // A takeover. Reload without asking which release it is: the answer could be lost when iOS suspends the app,
+        // and a reload onto the same release, after a rollback, costs nothing.
         stale = true;
+      } else {
+        // The first worker to claim a page that had none is this page's own release, unless a deploy landed in
+        // between, so ask. One that can't be asked counts as another release.
+        controlled = true;
+        try {
+          if (await releaseOf(worker) !== version) stale = true;
+        } catch {
+          stale = true;
+        }
       }
       settle();
     });
