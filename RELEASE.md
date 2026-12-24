@@ -59,7 +59,7 @@ The app's address is its workers.dev one: the Worker's name plus the account's s
 
 Before a move to a name on `samfeldstein.com`:
 
-1. Narrow the zone's redirect rule "To samfeldstein.xyz". It matches every hostname in the zone, so it would send the planner's hostname to the personal site.
+1. Check that no redirect rule in the zone matches the new hostname. On 2026-12-23 the only one matched `www.samfeldstein.com`; the rule that sent every hostname to samfeldstein.xyz is gone.
 2. Add the custom domain to `wrangler.jsonc` and change the two checks in `tools/check-build.mjs` that hold the app to one address. Keep the workers.dev address working until the phone has moved.
 3. Add the new origin to `ORIGINS` in `push/index.js` and to the lists in `tests/push.test.js` that check it, put the new address in `VAPID_SUBJECT` in `push/wrangler.jsonc`, deploy the push Worker, and change the default address in `tools/check-live.mjs`.
 
