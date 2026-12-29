@@ -17,5 +17,11 @@
     "astro": "7.5.2",
     "svelte": "5.61.1",
     "wrangler": "4.175.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.0.0"
+    }
   }
 }
