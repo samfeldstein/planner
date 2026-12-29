@@ -47,6 +47,15 @@ test('msUntilMidnight lands on the next local day, including DST days', () => {
   }
 });
 
+test('a day that changes before start() is seen by it', () => {
+  let now = new Date(2026, 10, 1, 23, 59, 59);
+  const clock = createClock({ now: () => now });
+  now = new Date(2026, 10, 2, 8, 0, 0);
+  clock.start({ doc: undefined, win: undefined });
+  clock.stop();
+  assert.equal(clock.today(), '2026-11-02');
+});
+
 test('start and stop run without a DOM', () => {
   const clock = createClock();
   clock.start({ doc: undefined, win: undefined });

@@ -57,8 +57,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The page's margin rule, for the install gate (#app paints its own). */
-body::before {
+/* The page's margin rule, for the install guide and "couldn't start" (#app paints its own). Not on the body: until the
+   app is drawn, the screen is only the page colour (issue 35). */
+.gate::before {
   content: "";
   position: fixed;
   top: 0;

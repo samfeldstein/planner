@@ -31,6 +31,7 @@ export function createClock({ now = () => new Date() } = {}) {
       doc?.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') check(); });
       win?.addEventListener('pageshow', check);
       win?.addEventListener('focus', check);
+      check(); // the day may have changed since the clock was made: nothing listened until now
       arm();
     },
     stop: () => clearTimeout(timer),
