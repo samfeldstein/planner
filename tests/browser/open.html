@@ -13,21 +13,20 @@
 // batch of DOM changes, which also catches a state too short to reach a frame. So this page is stricter than the eye: an
 // `await` between the draw and the feature modules fails it.
 //
-// What a sample can't see: pixels. It reads the DOM, boxes and computed styles, so the page background, body::before
-// (the margin rule, there before the app) and how iOS paints or shows its launch screen are not covered. Reading boxes
+// What a sample can't see: pixels. It reads the DOM, boxes and computed styles, so the page background and how iOS paints
+// or shows its launch screen are not covered. Reading boxes
 // forces a layout, so timings here are not the app's. Chrome's own paint and layout-shift reports are the check from
 // outside: nothing painted before the app was drawn, and nothing moved. Shifts are proved to be reported by making one.
 //
 // The font: this server is so quick that the font is in before the app draws even if the app never waits for it. So on
-// the first load the app is told the font is ready FONT_LATE ms late, and must not draw before that. (It waits at most
-// 300 ms, so on a very slow load it may draw without the font. Not covered.) The second load is left alone.
+// the first load the server sends it FONT_LATE ms late, as on a slow first open (issue 35), and the app must not draw
+// before it is in. The second load is left alone. A font that never comes is slow-font.html's.
 import { createIdbAdapter } from '../../src/js/data/db.js';
 import { addDays, todayLocal } from '../../src/js/core/date.js';
 import { dateParts } from '../../src/js/ui/format.js';
 
 const WATCH_AFTER = 1500; // how long to go on looking once the app is drawn, ms
-const FONT_LATE = 150;
-const FONT_WAIT = 300; // App.svelte's
+const FONT_LATE = 900; // well under App.svelte's FONT_WAIT
 
 const failures = [];
 const stats = [];
@@ -88,25 +87,6 @@ const FINAL = {
 
 // ---- one look ----
 
-let fontHeld = false; // the app has asked for the font and hasn't been told it is ready
-
-// Makes document.fonts.load answer late. Returns whether the app asked, as a function.
-function holdFont({ fonts }) {
-  let asked = false;
-  const load = fonts.load.bind(fonts);
-  const release = () => { fontHeld = false; };
-  fonts.load = async (...args) => {
-    asked = true;
-    fontHeld = true;
-    setTimeout(release, FONT_WAIT - 10); // from here on the app may draw without an answer
-    const faces = await load(...args);
-    await wait(FONT_LATE);
-    release();
-    return faces;
-  };
-  return () => asked;
-}
-
 const visible = (el) => {
   if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
   const { width, height } = el.getBoundingClientRect();
@@ -119,6 +99,8 @@ function look(doc) {
   const $ = (id) => doc.getElementById(id);
   const app = $('app');
   const outside = [...doc.body?.querySelectorAll('*') ?? []].filter((el) => !app?.contains(el) && visible(el)).map(name);
+  // Nothing drawn, the page's own ::before (once the margin rule) included.
+  if (doc.body && doc.defaultView.getComputedStyle(doc.body, '::before').content !== 'none') outside.push('body::before');
   if (!app && !outside.length) return { blank: true };
 
   const all = (selector) => [...doc.querySelectorAll(selector)];
@@ -140,7 +122,7 @@ function look(doc) {
     rows: list('.today').join(', '),
     Upcoming: [...summary, ...list('.upcoming')].join(', '),
     buttons: [$('moreBtn'), $('addBtn')].filter(visible).map((el) => el.ariaLabel).join(', '),
-    font: fontHeld ? 'still awaited' : doc.fonts.check('1em Kalam') && kalam.length && kalam.every((f) => f.status === 'loaded') ? 'ready' : 'not ready',
+    font: doc.fonts.check('1em Kalam') && kalam.length && kalam.every((f) => f.status === 'loaded') ? 'ready' : 'not ready',
     animations: doc.getAnimations().map((a) => `${a.transitionProperty ?? a.animationName ?? 'one'} on ${name(a.effect.target)}`).join(', ') || 'none',
     'outside the app': outside.join(', ') || 'nothing',
   };
@@ -173,7 +155,7 @@ function difference(a, b) {
 // ---- one opening of the app ----
 
 // Starts the navigation, watches until `settled` resolves and WATCH_AFTER has passed, and reports. `byWorker`: whether a
-// worker should be serving the page. `slowFont`: answer the app late about its font. Returns the frame's window, or null if the app didn't open.
+// worker should be serving the page. `slowFont`: the server sends the font late. Returns the frame's window, or null if the app didn't open.
 async function open(what, { byWorker, slowFont, navigate, settled }) {
   const old = frame.contentDocument;
   navigate();
@@ -182,8 +164,6 @@ async function open(what, { byWorker, slowFont, navigate, settled }) {
   const doc = frame.contentDocument;
   const win = frame.contentWindow;
   if (doc === old) { failures.push(`${what}: the frame never left its old document`); return null; }
-  fontHeld = false;
-  const fontAsked = slowFont ? holdFont(doc) : () => true;
   const worker = Boolean(win.navigator.serviceWorker.controller);
   check(worker === byWorker, `${what}: test arrangement: ${worker ? 'a' : 'no'} worker served the page`);
   win.addEventListener('error', (e) => failures.push(`${what}: page error: ${e.message}`));
@@ -240,11 +220,12 @@ async function open(what, { byWorker, slowFont, navigate, settled }) {
   changes.disconnect();
 
   for (const { text, where, times } of said.values()) failures.push(`${what}: ${text} (first in the ${where}; ${times} samples)`);
-  check(fontAsked(), `${what}: the app never asked document.fonts.load for its font`);
   check(same, `${what}: the page loaded itself again`);
   // A fast opening may have no blank frame, but its first sample was blank (checked above), so the change was seen.
   check(count.frame - count.blankFrames >= 30, `${what}: only ${count.frame - count.blankFrames} animation frames after the blank ones`);
   if (!first || !same) return null;
+
+  if (slowFont) check(first.at >= FONT_LATE, `${what}: test arrangement: the app was drawn at ${Math.round(first.at)} ms, before its font could be in`);
 
   // What Chrome says it painted and moved.
   const firstPaint = await until(() => paints.find((e) => e.name === 'first-contentful-paint'), `${what}: Chrome's first contentful paint`);
@@ -272,6 +253,7 @@ async function run() {
 
   // 1. From the network. Watched until its worker has installed, which must change nothing. (The worker leaves this
   // page alone: it serves the next one.)
+  await fetch(`/__serve?font=${FONT_LATE}`, { method: 'POST' });
   const win = await open('first load', {
     byWorker: false,
     slowFont: true,
@@ -282,6 +264,7 @@ async function run() {
     },
   });
   if (!win) return;
+  await fetch('/__serve?font=0', { method: 'POST' });
 
   // 2. From the worker's cache: the server answers nothing.
   await fetch('/__serve?down=1', { method: 'POST' });

@@ -11,10 +11,11 @@
 const VERSION = '__VERSION__';
 const ASSETS = [/*__ASSETS__*/]; // [path, SHA-256] pairs; the page is './', because Cloudflare redirects index.html
 // A release cache. The prefix is planner2- since the release that began clearing old ones: every cache with it was
-// filled under LOCK (or by a worker that could not take it, see withLock), and tidy clears only those. Releases
-// before that filled planner-<hash> with no lock, so those caches are left alone (after a rollback to one of them,
-// nothing would keep tidy off the cache it was filling).
+// filled under LOCK (or by a worker that could not take it, see withLock), and tidy clears them. Releases
+// before that filled planner-<hash> with no lock. tidy clears those too (issue 29), so no release from before the lock
+// may be deployed again: nothing would keep tidy off the cache it was filling (RELEASE.md, Rolling back).
 const PREFIX = 'planner2-';
+const OLD_NAME = /^planner-[0-9a-f]{10}$/;
 const CACHE = `${PREFIX}${VERSION}`;
 // Held by an install while it fills its cache, and by tidy while it deletes.
 const LOCK = 'planner-install';
@@ -70,7 +71,7 @@ self.addEventListener('install', (event) => { event.waitUntil(withLock(fill)); }
 async function tidy() {
   await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
     if (!lock) return;
-    const old = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
+    const old = (await caches.keys()).filter((name) => (name.startsWith(PREFIX) || OLD_NAME.test(name)) && name !== CACHE);
     const { installing, waiting, active } = self.registration;
     if (installing || waiting || active !== self.serviceWorker) return;
     await Promise.all(old.map((name) => caches.delete(name))); // nothing is awaited between the check and the deletes

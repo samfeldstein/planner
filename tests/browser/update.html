@@ -104,8 +104,10 @@ const registration = () => navigator.serviceWorker.getRegistration('/');
 const cacheOf = (hash) => `planner2-${hash}`;
 // Old releases' caches are cleared at a launch, by the release that launch goes to.
 const cleared = ({ hash }, what) => until(async () => !(await caches.has(cacheOf(hash))), `${what}'s cache to be cleared`);
-// Two caches that are nobody's to clear: one from a release before caches were cleared, and the badge's.
-const OTHERS = ['planner-0123456789', 'badge-counts'];
+// A cache left by a release from before caches were cleared (issue 29), and two that are nobody's to clear: the badge's,
+// and one whose name is only close to a release's.
+const OLD_NAME = 'planner-0123456789';
+const OTHERS = ['badge-counts', 'planner-notes'];
 const KEEP = `${location.origin}/__kept`;
 // The release's cache holds every file its sw.js lists.
 async function cached({ hash, files }, what) {
@@ -175,7 +177,7 @@ async function addTodo(title, { due = 'today', repeat = 'never', group } = {}) {
 }
 
 async function run() {
-  for (const name of OTHERS) await (await caches.open(name)).put(KEEP, new Response('kept'));
+  for (const name of [OLD_NAME, ...OTHERS]) await (await caches.open(name)).put(KEEP, new Response('kept'));
 
   // 1. The first launch: the page comes from the network, and its worker installs without touching it.
   const real = await serve('real');
@@ -198,7 +200,9 @@ async function run() {
   check(['Water plants', 'Call mom', 'Errands'].every((text) => before.idb.includes(text)) && before.local.includes('Buy milk'), `test arrangement: something is missing from ${before.idb} or ${before.local}`);
 
   // 2. Closed and opened with the server gone: the second launch already runs from the worker.
+  check(await caches.has(OLD_NAME), 'test arrangement: the old-name cache went before any launch by a worker');
   await opensOffline(real.hash, 'the second launch');
+  await until(async () => !(await caches.has(OLD_NAME)), 'the old-name cache to be cleared');
 
   // 3. Issue 11: a release that arrives while a todo is being typed changes nothing. It downloads and waits.
   const b = await serve('B');

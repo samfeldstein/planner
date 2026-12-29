@@ -47,7 +47,7 @@
   import Today from './Today.svelte';
   import TodoSheet from './TodoSheet.svelte';
 
-  const FONT_WAIT = 300;
+  const FONT_WAIT = 3000;
 
   let ready = $state.raw(null); // { store, clock } once storage is open
   let failure = $state('');
@@ -58,7 +58,9 @@
   }
   const fail = (message) => draw(() => { failure = message; });
 
-  // The handwriting font, so the first paint doesn't change shape. Never worth more than a moment's wait.
+  // The handwriting font. Drawn without it, the app shows no words until it comes, then the rows move (issue 35: a slow
+  // first open, when the wait was 300 ms). So the screen stays plain until the font is in. A font that fails to load
+  // ends the wait at once; one that never answers ends it after FONT_WAIT, since the list matters more than its looks.
   const fontLoaded = () => Promise.race([
     document.fonts.load('1em Kalam').catch(() => {}),
     new Promise((resolve) => { setTimeout(resolve, FONT_WAIT); }),

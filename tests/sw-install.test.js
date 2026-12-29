@@ -106,13 +106,16 @@ function worker(served = {}, { locks = fakeLocks(), stamped = true, me = { worke
 }
 
 const OURS = 'planner2-abc';
-// Leftovers of other releases, and three caches that are nobody's to clear.
+// Leftovers of other releases, one of them from before the lock (issue 29), and caches that are nobody's to clear: the
+// badge's, and names close to an old release's.
+const NOT_RELEASES = ['badge-counts', 'planner-012345678', 'planner-0123456789a', 'planner-ABCDEF0123', 'planner-notes', 'other'];
 function leftovers(caches) {
-  for (const name of [OURS, 'planner2-old', 'planner2-older', 'badge-counts', 'planner-0123456789', 'other']) {
+  for (const name of [OURS, 'planner2-old', 'planner2-older', 'planner-0123456789', ...NOT_RELEASES]) {
     caches.stores.set(name, new Map([[ROOT, new Response('x')]]));
   }
 }
-const KEPT = [OURS, 'badge-counts', 'planner-0123456789', 'other'].sort();
+const KEPT = [OURS, ...NOT_RELEASES].sort();
+const ALL = KEPT.length + 3;
 const names = (caches) => [...caches.stores.keys()].sort();
 
 const redirected = (text) => Object.defineProperty(new Response(text), 'redirected', { value: true });
@@ -189,7 +192,7 @@ test('a launch with nothing downloading or waiting clears the other releases\' c
   await request().after;
   assert.deepEqual(names(caches), KEPT);
   assert.equal(JSON.stringify(locks.requests), JSON.stringify([{ name: 'planner-install', options: { ifAvailable: true } }]));
-  assert.deepEqual(caches.log.map((d) => d.held), [true, true], 'a cache was deleted without the lock held');
+  assert.deepEqual(caches.log.map((d) => d.held), [true, true, true], 'a cache was deleted without the lock held');
   assert.equal(locks.held, false, 'the lock is still held afterwards');
 });
 
@@ -211,7 +214,7 @@ for (const [what, options, mode] of [
     assert.ok(answer, 'the request was not answered');
     await answer;
     assert.deepEqual(caches.log, []);
-    assert.equal(names(caches).length, 6);
+    assert.equal(names(caches).length, ALL);
   });
 }
 
@@ -235,7 +238,7 @@ test('a release that starts waiting while the cache names are being read is seen
   listed();
   await after;
   assert.deepEqual(caches.log, [], 'the state was read before the names were');
-  assert.equal(names(caches).length, 6);
+  assert.equal(names(caches).length, ALL);
 });
 
 for (const fail of ['failKeys', 'failDelete']) {

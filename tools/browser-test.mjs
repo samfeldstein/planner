@@ -10,6 +10,8 @@
 //   POST /__serve?build=<name>  which release (below); answers { build, version }
 //   POST /__serve?down=1        503 for everything but these controls, until down=0
 //   POST /__serve?slow=<ms>     a worker's install gets each file that much later, so it takes that long, until slow=0
+//   POST /__serve?font=<ms>     a page's own request for a font gets it that much later, until font=0; font=missing
+//                               answers 404
 // The releases: `real` is dist/. The others are changed copies of it, stamped again:
 //   B    one byte added to css/app.css
 //   X    the island's script throws at once
@@ -77,6 +79,8 @@ let builds;
 let serving = 'real';
 let down = false;
 let slow = 0;
+let lateFont = 0;
+let missingFont = false;
 
 // Answers a control request, or returns false.
 async function control(req, res, url) {
@@ -95,6 +99,10 @@ async function control(req, res, url) {
   if (build !== null) serving = build;
   if (wantDown !== null) down = wantDown === '1';
   if (url.searchParams.has('slow')) slow = Number(url.searchParams.get('slow')) || 0;
+  if (url.searchParams.has('font')) {
+    missingFont = url.searchParams.get('font') === 'missing';
+    lateFont = Number(url.searchParams.get('font')) || 0;
+  }
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ build: serving, version: builds[serving].version, down }));
   return true;
 }
@@ -104,6 +112,10 @@ const server = createServer(async (req, res) => {
   if (await control(req, res, url)) return;
   if (down) { res.writeHead(503).end(); return; }
   if (slow && url.searchParams.has('v')) await new Promise((r) => { setTimeout(r, slow); }); // sw.js asks as ?v=<release>
+  if (url.pathname.endsWith('.woff2') && !url.searchParams.has('v')) {
+    if (missingFont) { res.writeHead(404).end(); return; }
+    if (lateFont) await new Promise((r) => { setTimeout(r, lateFont); });
+  }
 
   const [prefix, folder] = FOLDERS.find(([p]) => url.pathname.startsWith(p)) ?? ['/', builds[serving].dir];
   if (prefix === '/' && url.pathname === '/index.html') { res.writeHead(307, { location: `/${url.search}` }).end(); return; }
