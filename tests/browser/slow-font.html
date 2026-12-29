@@ -8,7 +8,8 @@
 // the font never comes: the screen stays plain, then the list is drawn without it, and "Planner couldn't start"
 // (boot.js, after 5 s) never shows. The app is also left during the wait and opened again on the next day, before the
 // clock listens for returns (clock.start), and must draw the new day.
-// Last, the margin rule: not on the plain screen, but beside the install guide.
+// Then the margin rule: not on the plain screen, but beside the install guide.
+// Last, a font that fails to load (404): the app doesn't wait for it.
 // The page isn't controlled by a worker, so the font is asked of the server. Nothing here waits for the frame's load
 // event, which the missing font holds back.
 import { addDays, todayLocal } from '../../src/js/core/date.js';
@@ -28,16 +29,22 @@ async function until(fn, what, ms = 8000) {
 }
 const frame = document.getElementById('app');
 
-async function run() {
-  await fetch('/__serve?font=25000', { method: 'POST' });
+// Opens the app with the server answering for its font as `font` says (tools/browser-test.mjs), as soon as there is a page.
+async function open(font) {
+  await fetch(`/__serve?font=${font}`, { method: 'POST' });
   const old = frame.contentDocument;
-  frame.src = '/';
+  frame.src = `/?${font}`;
   await until(() => frame.contentDocument !== old && frame.contentDocument?.body, 'the page');
   const win = frame.contentWindow;
   const doc = frame.contentDocument;
   const el = (id) => doc.getElementById(id);
   win.addEventListener('error', (e) => failures.push(`page error: ${e.message}`));
   win.addEventListener('unhandledrejection', (e) => failures.push(`unhandled rejection: ${e.reason}`));
+  return { win, doc, el };
+}
+
+async function run() {
+  const { win, doc, el } = await open(25000);
   const { load } = win.FontFaceSet.prototype;
   let asked = false;
   win.FontFaceSet.prototype.load = function (...args) { asked = true; return load.apply(this, args); };
@@ -83,6 +90,14 @@ async function run() {
   el('gate').hidden = false;
   check(rule().content !== 'none' && rule().position === 'fixed' && rule().width === '1px' && rule().height === `${win.innerHeight}px`,
     `the install guide's margin rule: content ${rule().content}, ${rule().position}, ${rule().width} by ${rule().height}`);
+
+  // The worker has installed by now, so it would answer for the font: it goes first.
+  await (await navigator.serviceWorker.getRegistration('/'))?.unregister();
+  const failed = await open('missing');
+  check(!failed.win.navigator.serviceWorker.controller, 'test arrangement: a worker served the second page');
+  const drawn = await until(() => failed.el('app') && failed.win.performance.now(), 'the app to be drawn when its font fails');
+  check(drawn < 2000, `with a font that fails, the app was drawn after ${Math.round(drawn)} ms: it waited`);
+  check([...failed.doc.fonts].some((f) => f.status === 'error'), 'test arrangement: the font did not fail');
 }
 
 try {
